@@ -1,9 +1,21 @@
 """
 Configuración global de la aplicación IoT Security Platform
 """
+import os
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 from pathlib import Path
+
+
+# En Docker la contraseña de la base está en un archivo, no en la configuración.
+if _clave_base := os.environ.get("IOT_CLAVE_BASE"):
+    os.environ.setdefault("DATABASE_URL", "postgresql://plataforma:"
+                          f"{Path(_clave_base).read_text().strip()}@base:5432/plataforma")
+
+# Claves y certificados de esta instalación. En Docker, un volumen que se conserva.
+DATOS = Path(os.environ.get("IOT_DATOS") or Path(__file__).resolve().parents[1])
+DATOS.mkdir(parents=True, exist_ok=True)
 
 
 class Settings(BaseSettings):
@@ -57,9 +69,16 @@ class Settings(BaseSettings):
     # ═══════════════════════════════════════════════════════════════
     # Security Configuration
     # ═══════════════════════════════════════════════════════════════
-    secret_key: str  # Requerido: configurar en .env con un valor aleatorio seguro
-    jwt_algorithm: str = "HS256"
-    jwt_expiration_minutes: int = 60
+    # Firma las sesiones. Vacía o con el valor del ejemplo, la plataforma genera
+    # una propia en backend/.clave_sesion.
+    secret_key: str = ""
+    jwt_algorithm: str = "HS256"  # heredado: siempre se usa HS256
+    jwt_expiration_minutes: int = 60  # sesión sin «mantener la sesión abierta»
+    session_days: int = 30  # sesión con «mantener la sesión abierta»
+    # Nombres con los que se puede abrir la plataforma (cabecera Host)
+    allowed_hosts: str = "localhost,127.0.0.1"
+    # Peticiones por minuto a la API, por equipo (0 = sin límite)
+    rate_limit_per_minute: int = 600
     allowed_origins: str = "http://localhost:3000,http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080"
     
     @property
@@ -93,7 +112,7 @@ class Settings(BaseSettings):
     # Application Configuration
     # ═══════════════════════════════════════════════════════════════
     app_name: str = "IoT Security Platform"
-    app_version: str = "1.0.0"
+    app_version: str = "2.0.0"
     environment: str = "development"  # development, staging, production
     debug: bool = False
     workers: int = 4
@@ -131,7 +150,13 @@ class Settings(BaseSettings):
     # ═══════════════════════════════════════════════════════════════
     # Alert Configuration
     # ═══════════════════════════════════════════════════════════════
-    alert_retention_days: int = 90
+    # Días que se guardan los datos (0 = no borrar nunca). Lo que sigue abierto no se borra.
+    retention_traffic_days: int = Field(90, ge=0)      # tráfico analizado
+    retention_history_days: int = Field(365, ge=0)     # alertas cerradas e historial
+    # Máximo de horas sin repetir un aviso marcado como falsa alarma: 1, 8 y 24 según se
+    # confirma (services/incidentes.py). 0 = avisar siempre.
+    false_alarm_quiet_hours: int = Field(24, ge=0)
+    alert_retention_days: int = 90      # sin uso: se admite por los .env antiguos
     max_alerts_per_device: int = 100
 
     # ── Estrategias de control de alertas (reducción de ruido) ──
@@ -259,6 +284,20 @@ settings = Settings()
 # ═══════════════════════════════════════════════════════════════
 # Funciones de utilidad
 # ═══════════════════════════════════════════════════════════════
+
+def proteger_env(ruta: Path = Path(".env")) -> bool:
+    """Quita a las demás cuentas del equipo el acceso a .env, que guarda contraseñas.
+
+    Devuelve True si lo ha cambiado. En Windows los permisos funcionan de otra forma.
+    """
+    try:
+        if os.name != "posix" or not ruta.stat().st_mode & 0o077:
+            return False
+        ruta.chmod(0o600)
+        return True
+    except OSError:   # no hay .env (Docker) o es de otra cuenta
+        return False
+
 
 def get_settings() -> Settings:
     """Obtener instancia de configuración (útil para dependency injection)"""

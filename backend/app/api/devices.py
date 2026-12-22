@@ -10,16 +10,22 @@ Endpoints para:
 - Ver historial de tráfico
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Path, Body, status
 from sqlalchemy.orm import Session
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, IPvAnyAddress
 
 from app.database import get_db
-from app.services.device_service import DeviceService, compute_risk_score
+from app.services import reconocimiento
+from app.services.historial import anotar
+from app.services.riesgo import evaluar
+from app.services.correlation_service import CorrelationService
+from app.services.device_service import DeviceService
 from app.services.alert_service import AlertService
+from app.models.classification_review import ClassificationReview
 from app.models.device import Device
+from app.tasks.buscar_fallas import buscar_fallas
 from app.utils.error_handling import internal_error
 
 
@@ -35,6 +41,33 @@ class DeviceCreate(BaseModel):
     firmware_version: Optional[str] = None
     status: str = "active"
 
+
+class Pistas(BaseModel):
+    """Lo que un aparato anuncia en la red (lo envía el programa que escucha)."""
+    mac: str = Field(max_length=17)
+    ip: Optional[IPvAnyAddress] = None
+    hostname: Optional[str] = Field(None, max_length=255)
+    dhcp_vendor: Optional[str] = Field(None, max_length=255)
+    ssdp_server: Optional[str] = Field(None, max_length=255)
+    ssdp_type: Optional[str] = Field(None, max_length=255)
+    services: List[str] = Field(default_factory=list, max_length=100)
+    txt: Dict[str, str] = Field(default_factory=dict, max_length=100)
+
+
+class Detectados(BaseModel):
+    devices: List[Pistas] = Field(max_length=256)
+    simulado: bool = False
+
+
+class Respuesta(BaseModel):
+    """Respuesta a «¿Lo reconoces?», con las correcciones que haga falta."""
+    reconocido: bool
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    device_type: Optional[str] = Field(None, max_length=100)
+    manufacturer: Optional[str] = Field(None, max_length=255)
+    model: Optional[str] = Field(None, max_length=255)
+    firmware_version: Optional[str] = Field(None, max_length=100)
+
 from app.config import settings
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -43,6 +76,7 @@ router = APIRouter(prefix="/api/devices", tags=["devices"])
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def create_device(
     device_data: DeviceCreate,
+    tareas: BackgroundTasks,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """
@@ -81,6 +115,8 @@ def create_device(
             # Generar una MAC address aleatoria para pruebas
             import random
             mac_address = ":".join([f"{random.randint(0, 255):02x}" for _ in range(6)])
+        else:
+            mac_address = reconocimiento.normalizar_mac(mac_address) or mac_address
         
         # Crear nuevo dispositivo usando solo los campos que existen en el modelo
         device = Device(
@@ -96,12 +132,21 @@ def create_device(
             first_seen=datetime.utcnow(),
             last_seen=datetime.utcnow(),
             created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow()
+            updated_at=datetime.utcnow(),
+            # Se completa con la de verdad cuando el aparato se anuncie en la red.
+            device_metadata=None if device_data.mac_address else {"mac_inventada": True},
         )
         
         db.add(device)
+        db.flush()
+        anotar(db, "dispositivo_creado", f"Se añadió el dispositivo «{device.hostname}»", device_id=device.id)
         db.commit()
         db.refresh(device)
+        if reconocimiento.necesita_busqueda(device, cambio=True):
+            reconocimiento.guardar_ficha(device, estado=reconocimiento.CONFIRMADO, busqueda={
+                "estado": "buscando", "cuando": datetime.utcnow().isoformat()})
+            db.commit()
+            tareas.add_task(buscar_fallas, device.id)
         
         return {
             "message": "Dispositivo creado exitosamente",
@@ -142,7 +187,7 @@ def list_devices(
             devices = [d for d in devices if d.device_type == device_type]
         
         if risk_threshold is not None:
-            devices = [d for d in devices if d.risk_score >= risk_threshold]
+            devices = [d for d in devices if evaluar(d)["puntos"] >= risk_threshold]
         
         if has_vulnerabilities is not None:
             if has_vulnerabilities:
@@ -173,6 +218,135 @@ def list_devices(
         raise internal_error("Error listando dispositivos", e)
 
 
+@router.post("/discovered")
+def report_discovered(
+    datos: Detectados,
+    tareas: BackgroundTasks,
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """
+    Recibe los aparatos que se anuncian en la red: añade los nuevos y pone al día los demás.
+    """
+    try:
+        vistos = []
+        for pistas in datos.devices:
+            r = reconocimiento.registrar(db, pistas.model_dump(mode="json"), simulado=datos.simulado)
+            if r is None:
+                continue
+            device = r["device"]
+            if r["nuevo"]:
+                anotar(db, "dispositivo_detectado", f"Apareció un aparato en la red: «{device.hostname}»",
+                       device_id=device.id, simulado=datos.simulado)
+            if r["buscar"]:
+                reconocimiento.guardar_ficha(device, busqueda={"estado": "buscando",
+                                                               "cuando": datetime.utcnow().isoformat()})
+                tareas.add_task(buscar_fallas, device.id)
+            vistos.append({"id": device.id, "name": device.hostname, "nuevo": r["nuevo"], "buscando": r["buscar"]})
+        db.commit()
+        return {"devices": vistos, "ignorados": len(datos.devices) - len(vistos)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error registrando aparatos detectados", e)
+
+
+@router.delete("/simulated")
+def delete_simulated(db: Session = Depends(get_db)) -> Dict[str, Any]:
+    """
+    Borra los aparatos de la simulación, y solo esos.
+    """
+    try:
+        simulados = [d for d in db.query(Device) if reconocimiento.ficha(d).get("simulado")]
+        ids = [d.id for d in simulados]
+        db.query(ClassificationReview).filter(ClassificationReview.device_id.in_(ids)).delete(synchronize_session=False)
+        for d in simulados:
+            db.delete(d)     # y con él su tráfico y sus alertas
+        if simulados:
+            anotar(db, "simulacion_borrada", f"Se borraron los aparatos de la simulación ({len(simulados)})")
+        db.commit()
+        return {"borrados": len(simulados)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error borrando la simulación", e)
+
+
+@router.post("/{device_id}/recognize")
+def recognize_device(
+    respuesta: Respuesta,
+    tareas: BackgroundTasks,
+    device_id: int = Path(..., description="ID del dispositivo"),
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """
+    Guarda la respuesta a «¿Lo reconoces?» y las correcciones. También sirve para editar.
+    """
+    try:
+        device = db.get(Device, device_id)
+        if not device:
+            raise HTTPException(status_code=404, detail=f"Dispositivo {device_id} no encontrado")
+        antes, version_nueva = (device.manufacturer, device.model), False
+        if respuesta.reconocido:
+            device.hostname = (respuesta.name or "").strip() or device.hostname
+            for campo in ("device_type", "manufacturer", "model"):
+                valor = getattr(respuesta, campo)
+                if valor is not None:
+                    setattr(device, campo, valor.strip() or None)
+        cambio = (device.manufacturer, device.model) != antes
+        if cambio:
+            device.firmware_version = None   # era la del modelo anterior
+        if respuesta.reconocido and respuesta.firmware_version is not None:
+            version = respuesta.firmware_version.strip() or None
+            version_nueva = version != device.firmware_version
+            device.firmware_version = version
+        reconocimiento.responder(db, device, respuesta.reconocido)
+        if cambio or version_nueva:
+            CorrelationService(db).correlate_device(device.id)
+        if reconocimiento.necesita_busqueda(device, cambio):
+            reconocimiento.guardar_ficha(device, busqueda={"estado": "buscando",
+                                                           "cuando": datetime.utcnow().isoformat()})
+            tareas.add_task(buscar_fallas, device.id)
+        anotar(db, "dispositivo_reconocido" if respuesta.reconocido else "dispositivo_desconocido",
+               f"Se {'confirmó' if respuesta.reconocido else 'marcó como desconocido'} el aparato «{device.hostname}»",
+               device_id=device.id)
+        db.commit()
+        db.refresh(device)
+        return {"device": format_device_summary(device)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error guardando la respuesta", e)
+
+
+@router.post("/{device_id}/up-to-date")
+def mark_up_to_date(
+    device_id: int = Path(..., description="ID del dispositivo"),
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """
+    «Ya está al día»: retira las fallas posibles. Las comprobadas siguen abiertas.
+    """
+    try:
+        device = db.get(Device, device_id)
+        if not device:
+            raise HTTPException(status_code=404, detail=f"Dispositivo {device_id} no encontrado")
+        n = CorrelationService(db).retirar_posibles(device)
+        anotar(db, "dispositivo_al_dia",
+               f"Se indicó que «{device.hostname}» tiene el software al día ({n} fallas posibles retiradas)",
+               device_id=device.id)
+        db.commit()
+        db.refresh(device)
+        return {"device": format_device_summary(device)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error guardando la revisión", e)
+
+
 @router.get("/{device_id}")
 def get_device_details(
     device_id: int = Path(..., description="ID del dispositivo"),
@@ -192,13 +366,7 @@ def get_device_details(
         from app.models.alert import AlertStatus
         active_alerts = [a for a in device.alerts if a.status in [AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED]]
         
-        # Obtener vulnerabilidades abiertas
-        open_vulns = [dv for dv in device.vulnerabilities if dv.status in ('open', 'OPEN')]
-
-        # Score de riesgo calculado EN VIVO (refleja alertas + vulnerabilidades actuales,
-        # no el valor persistido que podía quedar obsoleto en 0)
-        open_vuln_severities = [dv.vulnerability.severity for dv in open_vulns if dv.vulnerability]
-        risk = compute_risk_score(open_vuln_severities, len(active_alerts), device.status, device.last_seen)
+        r = evaluar(device)
 
         # Obtener recomendaciones pendientes
         pending_recs = [r for r in device.recommendations if r.status == 'pending']
@@ -213,7 +381,10 @@ def get_device_details(
             "model": device.model,
             "firmware_version": device.firmware_version,
             "status": device.status.value if hasattr(device.status, 'value') else device.status,
-            "risk_score": risk,
+            "risk_score": r["puntos"],
+            "reasons": r["motivos"],
+            "what_to_do": r["que_hacer"],
+            "recognition": reconocimiento.ficha(device) or None,
             "first_seen": device.first_seen.isoformat() if device.first_seen else None,
             "last_seen": device.last_seen.isoformat() if device.last_seen else None,
             "device_metadata": device.device_metadata,
@@ -223,15 +394,12 @@ def get_device_details(
                 "total_alerts": len(device.alerts),
                 "active_alerts": len(active_alerts),
                 "total_vulnerabilities": len(device.vulnerabilities),
-                "open_vulnerabilities": len(open_vulns),
+                "open_vulnerabilities": r["comprobadas"],
+                "possible_vulnerabilities": r["posibles"],
                 "pending_recommendations": len(pending_recs),
                 "traffic_analyses": len(device.traffic_analyses)
             },
-            "health_status": get_device_health_status(
-                risk,
-                len(active_alerts),
-                len(open_vulns)
-            )
+            "health_status": r["nivel"]
         }
         
     except HTTPException:
@@ -466,6 +634,7 @@ def update_device(
             device.status = DeviceStatus(status.lower())
         
         device.updated_at = datetime.utcnow()
+        anotar(db, "dispositivo_cambiado", f"Se cambiaron los datos de «{device.hostname}»", device_id=device.id)
         db.commit()
         db.refresh(device)
         
@@ -505,6 +674,8 @@ def delete_device(
         
         # Eliminar dispositivo
         db.delete(device)
+        anotar(db, "dispositivo_eliminado", f"Se eliminó el dispositivo «{device_info['hostname']}»",
+               device_id=device_id, ip=device_info["ip_address"])
         db.commit()
         
         return {
@@ -580,6 +751,7 @@ def block_device(
             }
         )
 
+        anotar(db, "dispositivo_marcado", f"Se marcó como bloqueado «{device.hostname}» (sin efecto en la red)", device_id=device.id)
         db.commit()
         db.refresh(device)
 
@@ -639,6 +811,7 @@ def unblock_device(
         if device.device_metadata:
             device.device_metadata['unblocked_at'] = datetime.utcnow().isoformat()
 
+        anotar(db, "dispositivo_marcado", f"Se quitó la marca de bloqueado a «{device.hostname}»", device_id=device.id)
         db.commit()
         db.refresh(device)
 
@@ -707,16 +880,7 @@ def get_device_recommendations(
 
 def format_device_summary(device: Device) -> Dict[str, Any]:
     """Formatea un dispositivo para respuesta resumida."""
-    from app.models.alert import AlertStatus
-    active_alerts = len([a for a in device.alerts if a.status in [AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED]])
-    open_vuln_list = [dv for dv in device.vulnerabilities if dv.status in ('open', 'OPEN')]
-    open_vulns = len(open_vuln_list)
-
-    # Score de riesgo calculado EN VIVO (refleja alertas + vulnerabilidades actuales,
-    # no el valor persistido que podía quedar obsoleto en 0)
-    open_vuln_severities = [dv.vulnerability.severity for dv in open_vuln_list if dv.vulnerability]
-    risk = compute_risk_score(open_vuln_severities, active_alerts, device.status, device.last_seen)
-
+    r = evaluar(device)
     return {
         "id": device.id,
         "hostname": device.hostname,
@@ -725,30 +889,14 @@ def format_device_summary(device: Device) -> Dict[str, Any]:
         "device_type": device.device_type,
         "manufacturer": device.manufacturer,
         "model": device.model,
+        "firmware_version": device.firmware_version,
         "status": device.status,
-        "risk_score": risk,
+        "risk_score": r["puntos"],
+        "reasons": r["motivos"],
         "last_seen": device.last_seen.isoformat() if device.last_seen else None,
-        "active_alerts": active_alerts,
-        "open_vulnerabilities": open_vulns,
-        "health_status": get_device_health_status(
-            risk,
-            active_alerts,
-            open_vulns
-        )
+        "active_alerts": r["alertas"],
+        "open_vulnerabilities": r["comprobadas"],
+        "possible_vulnerabilities": r["posibles"],
+        "health_status": r["nivel"],
+        "recognition": reconocimiento.ficha(device) or None,
     }
-
-
-def get_device_health_status(
-    risk_score: float,
-    active_alerts: int,
-    open_vulns: int
-) -> str:
-    """Determina el estado de salud de un dispositivo."""
-    if risk_score >= 80 or active_alerts >= 5 or open_vulns >= 3:
-        return "CRITICAL"
-    elif risk_score >= 60 or active_alerts >= 3 or open_vulns >= 2:
-        return "WARNING"
-    elif risk_score >= 40 or active_alerts >= 1 or open_vulns >= 1:
-        return "ATTENTION"
-    else:
-        return "HEALTHY"

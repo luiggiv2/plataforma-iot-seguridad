@@ -17,45 +17,10 @@ from app.models.device import Device, DeviceStatus
 from app.models.vulnerability import Vulnerability
 from app.models.device_vulnerability import DeviceVulnerability
 from app.models.alert import Alert, AlertStatus
+from app.services.riesgo import evaluar
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
-
-# Puntos por severidad de vulnerabilidad (para el score de riesgo).
-_SEVERITY_POINTS = {"critical": 15, "high": 10, "medium": 5, "low": 2}
-
-
-def compute_risk_score(open_vuln_severities, active_alerts, status, last_seen) -> float:
-    """Fórmula ÚNICA del score de riesgo (0-100). Función pura: se usa tanto para
-    el valor persistido (DeviceService) como para el cálculo en vivo del serializador,
-    garantizando que ambos coincidan.
-
-    Factores: vulnerabilidades abiertas (ponderadas por severidad, máx 60),
-    alertas activas (máx 60), estado del dispositivo (máx 20) e inactividad (máx 20).
-    """
-    score = 0.0
-    # Vulnerabilidades abiertas (máx 60)
-    vuln_score = sum(_SEVERITY_POINTS.get((s or "").lower(), 0) for s in open_vuln_severities)
-    score += min(vuln_score, 60)
-    # Alertas activas (máx 60) — antes NO se contaban
-    score += min((active_alerts or 0) * 10, 60)
-    # Estado del dispositivo (máx 20)
-    status_points = {
-        DeviceStatus.BLOCKED: 20, DeviceStatus.QUARANTINED: 20,
-        DeviceStatus.SUSPICIOUS: 15, DeviceStatus.INACTIVE: 5,
-    }
-    score += status_points.get(status, 0)
-    # Tiempo sin conexión (máx 20)
-    if last_seen:
-        days_inactive = (datetime.utcnow() - last_seen).days
-        if days_inactive > 30:
-            score += 20
-        elif days_inactive > 7:
-            score += 10
-        elif days_inactive > 1:
-            score += 5
-    return round(min(score, 100.0), 1)
-
 
 class DeviceService:
     """
@@ -212,7 +177,7 @@ class DeviceService:
         if min_risk_score is not None:
             query = query.filter(Device.risk_score >= min_risk_score)
         
-        return query.limit(limit).offset(offset).all()
+        return query.order_by(Device.id).limit(limit).offset(offset).all()
     
     def update_device_status(
         self,
@@ -255,11 +220,7 @@ class DeviceService:
     
     def calculate_risk_score(self, device_id: int) -> float:
         """
-        Calcula el score de riesgo de un dispositivo basado en:
-        - Número de vulnerabilidades
-        - Severidad de vulnerabilidades
-        - Estado del dispositivo
-        - Última actualización
+        Riesgo del dispositivo (0-100). La fórmula está en services/riesgo.py.
         
         Args:
             device_id: ID del dispositivo
@@ -272,27 +233,8 @@ class DeviceService:
         if not device:
             return 0.0
 
-        # Vulnerabilidades abiertas (con su severidad)
-        vulnerabilities = self.db.query(DeviceVulnerability).filter(
-            and_(
-                DeviceVulnerability.device_id == device_id,
-                DeviceVulnerability.status.in_(["open", "OPEN"])
-            )
-        ).all()
-        open_vuln_severities = [dv.vulnerability.severity for dv in vulnerabilities if dv.vulnerability]
+        return evaluar(device)["puntos"]
 
-        # Alertas activas (nuevas + reconocidas)
-        active_alerts = self.db.query(Alert).filter(
-            and_(
-                Alert.device_id == device_id,
-                Alert.status.in_([AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED])
-            )
-        ).count()
-
-        return compute_risk_score(
-            open_vuln_severities, active_alerts, device.status, device.last_seen
-        )
-    
     def update_device_risk_score(self, device_id: int) -> Optional[Device]:
         """
         Actualiza el score de riesgo de un dispositivo
@@ -308,6 +250,8 @@ class DeviceService:
         if not device:
             return None
         
+        self.db.flush()
+        self.db.expire(device, ["alerts", "vulnerabilities"])
         new_score = self.calculate_risk_score(device_id)
         old_score = device.risk_score
         
@@ -315,7 +259,7 @@ class DeviceService:
         self.db.commit()
         self.db.refresh(device)
         
-        logger.info(f"Risk score de dispositivo {device_id} actualizado: {old_score:.2f} -> {new_score:.2f}")
+        logger.info(f"Risk score de dispositivo {device_id} actualizado: {old_score or 0:.2f} -> {new_score:.2f}")
         return device
     
     def update_all_risk_scores(self) -> int:

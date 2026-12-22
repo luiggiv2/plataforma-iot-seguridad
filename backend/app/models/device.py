@@ -3,6 +3,7 @@ Modelo de Dispositivo IoT
 """
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, Float, DateTime, JSON, Text, Enum as SQLEnum
+from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import relationship
 import enum
 
@@ -68,7 +69,8 @@ class Device(Base):
     risk_score = Column(Float, default=0.0)  # 0-100
     
     # Metadata adicional (JSON)
-    device_metadata = Column(JSON)
+    # MutableDict: guarda también los cambios hechos dentro del diccionario
+    device_metadata = Column(MutableDict.as_mutable(JSON))
     
     # Timestamps de auditoría
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

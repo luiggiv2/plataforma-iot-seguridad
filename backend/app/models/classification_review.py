@@ -31,8 +31,8 @@ class ClassificationReview(Base):
     """
     Registro de clasificaciones ML marcadas para revision humana.
 
-    Cada fila representa UN flujo flaggeado. Desde la Fase 3B se crea como
-    maximo una fila por flujo: si concurren varios motivos, `reason` guarda el
+    En /analyze cada fila es UN flujo; en /analyze-batch, un GRUPO de flujos
+    parecidos del lote (`review_metadata["flow_count"]`). Si concurren varios motivos, `reason` guarda el
     primario y `review_metadata["reasons"]` la lista completa. Antes se creaba
     una fila por motivo, lo que duplicaba la cola.
 

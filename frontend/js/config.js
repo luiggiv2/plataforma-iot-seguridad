@@ -5,8 +5,8 @@
  */
 
 const CONFIG = {
-    // URL base de la API
-    API_BASE_URL: 'http://localhost:8000',
+    // Vacía: el panel y la API los sirve el mismo servidor
+    API_BASE_URL: '',
     
     // Endpoints de la API
     API_ENDPOINTS: {
@@ -151,7 +151,7 @@ const CONFIG = {
     // Configuración de estado de salud
     HEALTH_STATUS_CONFIG: {
         HEALTHY: {
-            label: 'Saludable',
+            label: 'Sin problemas',
             color: '#198754',
             icon: 'fa-check-circle',
             badge: 'success'
@@ -190,10 +190,72 @@ function hace(n, singular, plural) {
 
 function sanitize(str) {
     if (str === null || str === undefined) return '';
-    const div = document.createElement('div');
-    div.textContent = String(str);
-    return div.innerHTML;
+    // También las comillas: así sirve dentro de atributos (href="...").
+    const entidades = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(str).replace(/[&<>"']/g, c => entidades[c]);
 }
+
+// Acciones de los botones. El HTML solo lleva el nombre (data-accion al pulsar,
+// data-cambio al elegir); cada página registra aquí sus funciones. Así el
+// navegador puede prohibir cualquier script escrito dentro del HTML.
+const ACCIONES = new Map();
+function registrarAcciones(funciones) {
+    for (const [nombre, f] of Object.entries(funciones)) ACCIONES.set(nombre, f);
+}
+function ejecutarAccion(evento, atributo) {
+    const el = evento.target.closest(`[data-${atributo}]`);
+    if (!el) return;
+    if (el.tagName === 'A' || evento.type === 'keydown') evento.preventDefault();
+    const arg = el.dataset.arg;
+    ACCIONES.get(el.dataset[atributo])?.(arg === undefined ? undefined : /^\d+$/.test(arg) ? Number(arg) : arg);
+}
+document.addEventListener('click', e => ejecutarAccion(e, 'accion'));
+document.addEventListener('change', e => ejecutarAccion(e, 'cambio'));
+document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-accion]')) ejecutarAccion(e, 'accion');
+});
+
+function enLogin() {
+    return /\/login\.html$/.test(window.location.pathname || '');
+}
+
+async function salir() {
+    try {
+        await apiRequest('/api/auth/logout', { method: 'POST' });
+    } finally {
+        window.location.href = 'login.html';
+    }
+}
+
+// Añade «Cuenta» y «Salir» al menú. Con el acceso «solo ver» se ocultan los
+// botones que cambian datos (clase cambia-datos); la API los rechaza igualmente.
+document.addEventListener('DOMContentLoaded', async () => {
+    if (enLogin()) return;
+    let estado;
+    try {
+        estado = await apiRequest('/api/auth/status');
+    } catch (e) {
+        return;
+    }
+    if (!estado.authenticated) {
+        window.location.href = 'login.html';
+        return;
+    }
+    if (estado.read_only) document.body.classList.add('solo-ver');
+    const menu = document.querySelector('.navbar-nav');
+    if (!menu) return;
+    menu.insertAdjacentHTML('beforeend', `
+        <li class="nav-item"><a class="nav-link" href="cuenta.html"><i class="fas fa-user-lock"></i> Cuenta</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" id="menuSalir"><i class="fas fa-sign-out-alt"></i> Salir</a></li>`);
+    document.getElementById('menuSalir').addEventListener('click', e => { e.preventDefault(); salir(); });
+    // Aparatos nuevos por confirmar: se avisa en el menú de todas las páginas.
+    try {
+        const { devices } = await apiRequest('/api/devices?limit=500');
+        const n = devices.filter(d => d.recognition?.estado === 'por_confirmar').length;
+        const enlace = menu.querySelector('a[href="devices.html"]');
+        if (n && enlace) enlace.insertAdjacentHTML('beforeend', ` <span class="badge bg-primary" title="Aparatos por confirmar">${n}</span>`);
+    } catch (e) { /* es solo un aviso */ }
+});
 
 /**
  * Función auxiliar para hacer peticiones a la API
@@ -210,11 +272,17 @@ async function apiRequest(endpoint, options = {}) {
             }
         });
         
+        if (response.status === 401 && !enLogin()) {
+            window.location.href = 'login.html';
+        }
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const cuerpo = await response.json().catch(() => ({}));
+            const error = new Error(typeof cuerpo.detail === 'string' ? cuerpo.detail : `HTTP error! status: ${response.status}`);
+            error.status = response.status;
+            throw error;
         }
         
-        return await response.json();
+        return response.status === 204 ? null : await response.json();
     } catch (error) {
         console.error('API Request Error:', error);
         throw error;

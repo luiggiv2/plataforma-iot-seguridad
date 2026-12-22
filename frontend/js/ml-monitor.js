@@ -310,3 +310,5 @@ window.addEventListener('beforeunload', function() {
     if (trafficTimelineChart) trafficTimelineChart.destroy();
     if (attackTypesChart) attackTypesChart.destroy();
 });
+
+registrarAcciones({ changePanelWindow });

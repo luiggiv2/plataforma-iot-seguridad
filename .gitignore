@@ -1,6 +1,8 @@
 # Secretos y configuración local
 .env
 .env.*
+.clave_*
+.certificados/
 !.env.example
 *.pem
 *.key

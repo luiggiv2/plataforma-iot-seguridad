@@ -79,7 +79,7 @@ function populateDeviceFilter() {
         allDevices.forEach(device => {
             const option = document.createElement('option');
             option.value = device.id;
-            option.textContent = `${sanitize(device.hostname)} (${sanitize(device.ip_address)})`;
+            option.textContent = `${device.hostname} (${device.ip_address})`;
             select.appendChild(option);
         });
     }
@@ -169,19 +169,19 @@ function renderPagination() {
     if (endPage - startPage < maxVisible - 1) startPage = Math.max(1, endPage - maxVisible + 1);
 
     if (startPage > 1) {
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(1); return false;">1</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="1">1</a></li>`;
         if (startPage > 2) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
     }
 
     for (let i = startPage; i <= endPage; i++) {
         pagesHtml += `<li class="page-item ${i === currentPage ? 'active' : ''}">
-            <a class="page-link" href="#" onclick="goToPage(${i}); return false;">${i}</a>
+            <a class="page-link" href="#" data-accion="goToPage" data-arg="${i}">${i}</a>
         </li>`;
     }
 
     if (endPage < totalPages) {
         if (endPage < totalPages - 1) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(${totalPages}); return false;">${totalPages}</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="${totalPages}">${totalPages}</a></li>`;
     }
 
     container.innerHTML = `
@@ -189,11 +189,11 @@ function renderPagination() {
         <nav>
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage - 1}); return false;">&laquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage - 1}">&laquo;</a>
                 </li>
                 ${pagesHtml}
                 <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage + 1}); return false;">&raquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage + 1}">&raquo;</a>
                 </li>
             </ul>
         </nav>
@@ -351,7 +351,7 @@ async function showVulnerabilityDetail(cveId) {
                     <h6 class="mb-0"><i class="fas fa-shield-alt me-2"></i>Mitigación</h6>
                 </div>
                 <div class="card-body">
-                    <p class="mb-0">${vuln.mitigation}</p>
+                    <p class="mb-0">${sanitize(vuln.mitigation)}</p>
                 </div>
             </div>
             ` : ''}
@@ -885,3 +885,5 @@ function initVulnerabilityRowHandlers() {
         if (row) showVulnerabilityDetail(row.dataset.cve);
     });
 }
+
+registrarAcciones({ applyFilters, changePageSize, clearFilters, goToPage, refreshVulnerabilities, showAffectedDevicesModal, viewAffectedDevices });

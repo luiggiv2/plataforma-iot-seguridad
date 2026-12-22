@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="iconos/icono-192.png">
+    <link rel="apple-touch-icon" href="iconos/icono-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <title>Entrar - Plataforma de Detección IoT</title>
+    <link href="lib/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="lib/fontawesome/css/fontawesome.min.css">
+    <link rel="stylesheet" href="lib/fontawesome/css/solid.min.css">
+    <link rel="stylesheet" href="css/style.css?v=21">
+</head>
+<body class="bg-light">
+    <main class="container" style="max-width: 420px; padding-top: 12vh;">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 text-center mb-3"><i class="fas fa-shield-alt text-primary me-2"></i><span id="titulo">Entrar</span></h1>
+                <p class="text-muted" id="explicacion" hidden>
+                    Es la primera vez que se abre la plataforma. Elige una contraseña para tu hogar:
+                    te la pediremos para ver el panel.
+                </p>
+                <form id="formulario" hidden>
+                    <div class="mb-3" id="grupoCodigo" hidden>
+                        <label class="form-label" for="codigo">Código de la instalación</label>
+                        <input class="form-control" id="codigo" inputmode="numeric" maxlength="20" autocomplete="off">
+                        <div class="form-text">Son 8 números. Están en la ventana donde se inició la plataforma.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="contrasena">Contraseña</label>
+                        <input type="password" class="form-control" id="contrasena" required maxlength="200" autofocus>
+                        <div class="form-text" id="ayuda" hidden>Al menos 10 caracteres. Una frase corta funciona bien.</div>
+                    </div>
+                    <div class="mb-3" id="grupoRepetir" hidden>
+                        <label class="form-label" for="repetir">Repite la contraseña</label>
+                        <input type="password" class="form-control" id="repetir" maxlength="200" autocomplete="new-password">
+                    </div>
+                    <div class="form-check mb-3" id="grupoRecordar">
+                        <input type="checkbox" class="form-check-input" id="recordar" checked>
+                        <label class="form-check-label" for="recordar">Mantener la sesión abierta en este equipo</label>
+                    </div>
+                    <button class="btn btn-primary w-100" id="boton">Entrar</button>
+                </form>
+                <div class="alert alert-danger mt-3 mb-0" id="error" role="alert" hidden></div>
+            </div>
+        </div>
+        <p class="text-muted small text-center mt-3" id="olvido" hidden>
+            ¿Olvidaste la contraseña? En el equipo donde está instalada la plataforma, ejecuta
+            <code>python cuenta.py restablecer</code> en la carpeta <code>backend</code>.
+        </p>
+    </main>
+    <script src="js/config.js?v=12"></script>
+    <script src="js/login.js?v=4"></script>
+</body>
+</html>

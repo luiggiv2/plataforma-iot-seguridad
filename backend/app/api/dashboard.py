@@ -15,15 +15,16 @@ from sqlalchemy.orm import Session
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
 
-from collections import Counter
 
 from app.database import get_db
-from app.services.device_service import DeviceService, compute_risk_score
+from app.services.device_service import DeviceService
+from app.services.riesgo import CRITICO, evaluar, seguridad_de_la_casa
 from app.services.alert_service import AlertService
 from app.services.nvd_service import NVDService
 from app.services.recommendation_service import RecommendationService
 from app.services.correlation_service import CorrelationService
 from app.models.alert import AlertSeverity, AlertType
+from app.services import incidentes
 from app.utils.error_handling import internal_error
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -82,13 +83,8 @@ def get_dashboard_overview(
         high_priority_recs = [r for r in pending_recs if r.priority <= 2]
         
         # Calcular score de seguridad general (0-100)
-        security_score = calculate_security_score(
-            total_devices=len(all_devices),
-            devices_with_vulns=len(devices_with_vulns),
-            critical_alerts=alerts_by_severity['critical'],
-            high_alerts=alerts_by_severity['high'],
-            pending_high_priority_recs=len(high_priority_recs)
-        )
+        riesgos = {d.id: evaluar(d)["puntos"] for d in all_devices}
+        security_score = seguridad_de_la_casa(riesgos.values())
 
         # Total de vulnerabilidades únicas en la BD
         from app.models.vulnerability import Vulnerability
@@ -138,14 +134,7 @@ def get_dashboard_overview(
 
         # Dispositivos en riesgo: nivel de riesgo EN VIVO >= 70 (misma fórmula y umbral
         # que la página de Dispositivos, para que ambos números coincidan)
-        alert_counts = Counter(a.device_id for a in active_alerts)
-        at_risk = []
-        for d in all_devices:
-            open_sev = [dv.vulnerability.severity for dv in d.vulnerabilities
-                        if dv.status in ('open', 'OPEN') and dv.vulnerability]
-            d_risk = compute_risk_score(open_sev, alert_counts.get(d.id, 0), d.status, d.last_seen)
-            if d_risk >= 70:
-                at_risk.append(d)
+        at_risk = [d for d in all_devices if riesgos[d.id] >= CRITICO]
 
         return {
             "timestamp": datetime.utcnow().isoformat(),
@@ -219,7 +208,7 @@ def get_recent_alerts(
             alerts = [a for a in alerts if a.device_id == device_id]
         
         # Ordenar por fecha de creación (más recientes primero)
-        alerts.sort(key=lambda x: x.created_at, reverse=True)
+        alerts.sort(key=incidentes.ultima_vez, reverse=True)
         
         # Limitar resultados
         alerts = alerts[:limit]
@@ -239,7 +228,8 @@ def get_recent_alerts(
                 "acknowledged": alert.acknowledged,
                 "resolved": alert.resolved,
                 "created_at": alert.created_at.isoformat(),
-                "age_hours": (datetime.utcnow() - alert.created_at).total_seconds() / 3600
+                **incidentes.resumen(alert),
+                "age_hours": (datetime.utcnow() - incidentes.ultima_vez(alert)).total_seconds() / 3600
             })
         
         return result
@@ -269,15 +259,7 @@ def get_devices_status(
         
         result = []
         for device in devices:
-            # Contar alertas activas del dispositivo
-            from app.models.alert import AlertStatus
-            active_alerts = len([a for a in device.alerts
-                               if a.status in [AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED]])
-            
-            # Contar vulnerabilidades abiertas
-            open_vulns = len([dv for dv in device.vulnerabilities
-                            if dv.status in ('open', 'OPEN')])
-            
+            r = evaluar(device)
             result.append({
                 "id": device.id,
                 "hostname": device.hostname,
@@ -287,15 +269,12 @@ def get_devices_status(
                 "manufacturer": device.manufacturer,
                 "model": device.model,
                 "status": device.status,
-                "risk_score": device.risk_score,
+                "risk_score": r["puntos"],
                 "last_seen": device.last_seen.isoformat() if device.last_seen else None,
-                "active_alerts": active_alerts,
-                "open_vulnerabilities": open_vulns,
-                "health_status": get_device_health_status(
-                    device.risk_score,
-                    active_alerts,
-                    open_vulns
-                )
+                "active_alerts": r["alertas"],
+                "open_vulnerabilities": r["comprobadas"],
+                "possible_vulnerabilities": r["posibles"],
+                "health_status": r["nivel"]
             })
         
         return result
@@ -405,13 +384,8 @@ def get_dashboard_metrics(
         devices_with_vulns = device_service.get_devices_with_vulnerabilities()
         
         # Calcular score de seguridad
-        security_score = calculate_security_score(
-            total_devices=len(all_devices),
-            devices_with_vulns=len(devices_with_vulns),
-            critical_alerts=len(critical_alerts),
-            high_alerts=len(high_alerts),
-            pending_high_priority_recs=len([r for r in pending_recs if r.priority <= 2])
-        )
+        riesgos = {d.id: evaluar(d)["puntos"] for d in all_devices}
+        security_score = seguridad_de_la_casa(riesgos.values())
         
         from app.models.vulnerability import Vulnerability as VulnModel
         from sqlalchemy import func as sqla_func
@@ -539,53 +513,3 @@ def _count_completed_today(rec_service) -> int:
         return len([r for r in completed if r.updated_at and r.updated_at >= today_start])
     except Exception:
         return 0
-
-
-def calculate_security_score(
-    total_devices: int,
-    devices_with_vulns: int,
-    critical_alerts: int,
-    high_alerts: int,
-    pending_high_priority_recs: int
-) -> int:
-    """
-    Calcula un score de seguridad general (0-100).
-    100 = Excelente, 0 = Crítico
-    """
-    if total_devices == 0:
-        return 100
-    
-    score = 100
-    
-    # Penalizar por dispositivos con vulnerabilidades
-    vuln_ratio = devices_with_vulns / total_devices
-    score -= vuln_ratio * 30
-    
-    # Penalizar por alertas críticas
-    score -= min(critical_alerts * 5, 30)
-    
-    # Penalizar por alertas altas
-    score -= min(high_alerts * 2, 20)
-    
-    # Penalizar por recomendaciones pendientes de alta prioridad
-    score -= min(pending_high_priority_recs * 1, 20)
-    
-    return max(0, int(score))
-
-
-def get_device_health_status(
-    risk_score: float,
-    active_alerts: int,
-    open_vulns: int
-) -> str:
-    """
-    Determina el estado de salud de un dispositivo.
-    """
-    if risk_score >= 80 or active_alerts >= 5 or open_vulns >= 3:
-        return "CRITICAL"
-    elif risk_score >= 60 or active_alerts >= 3 or open_vulns >= 2:
-        return "WARNING"
-    elif risk_score >= 40 or active_alerts >= 1 or open_vulns >= 1:
-        return "ATTENTION"
-    else:
-        return "HEALTHY"

@@ -4,4 +4,6 @@ backend/tests/fixtures/** -text
 *.joblib binary
 *.parquet binary
 *.sh text eol=lf
+
+frontend/lib/** linguist-vendored
 huellas/*.sha256 text eol=lf

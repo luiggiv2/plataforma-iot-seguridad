@@ -1,0 +1,17 @@
+**
+!backend
+!frontend
+!reconocimiento
+!gotham_integration
+!Datasets_IoT/extractor_v4
+!Datasets_IoT/output_v4
+**/.env
+**/.clave_*
+**/.certificados
+**/.venv
+**/__pycache__
+**/tests
+**/logs
+**/.DS_Store
+**/*.pcap
+**/*.pcapng

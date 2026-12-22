@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="iconos/icono-192.png">
+    <link rel="apple-touch-icon" href="iconos/icono-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <title>Cuenta - Plataforma de Detección IoT</title>
+    <link href="lib/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="lib/fontawesome/css/fontawesome.min.css">
+    <link rel="stylesheet" href="lib/fontawesome/css/solid.min.css">
+    <link rel="stylesheet" href="css/style.css?v=21">
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-shield-alt"></i> Plataforma IoT Security
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="index.html">
+                            <i class="fas fa-home"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="devices.html">
+                            <i class="fas fa-microchip"></i> Dispositivos
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="alerts.html">
+                            <i class="fas fa-exclamation-triangle"></i> Alertas
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="vulnerabilities.html">
+                            <i class="fas fa-bug"></i> Vulnerabilidades
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="recommendations.html">
+                            <i class="fas fa-lightbulb"></i> Recomendaciones
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="ml-monitor.html">
+                            <i class="fas fa-brain"></i> Monitoreo ML
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="notifications.html">
+                            <i class="fas fa-bell"></i> Notificaciones
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+
+    <main class="container mt-4" style="max-width: 720px;">
+        <h1 class="h3 mb-4"><i class="fas fa-user-lock me-2"></i>Cuenta</h1>
+
+        <div class="card mb-4 cambia-datos">
+            <div class="card-body">
+                <h2 class="h5">Cambiar la contraseña</h2>
+                <p class="text-muted small">Se cerrará la sesión en tus otros equipos.</p>
+                <form id="formContrasena">
+                    <input type="password" class="form-control mb-2" id="actual" placeholder="Contraseña actual" aria-label="Contraseña actual" required maxlength="200" autocomplete="current-password">
+                    <input type="password" class="form-control mb-2" id="nueva" placeholder="Contraseña nueva (al menos 10 caracteres)" aria-label="Contraseña nueva" required minlength="10" maxlength="200" autocomplete="new-password">
+                    <input type="password" class="form-control mb-3" id="nuevaRepetida" placeholder="Repite la contraseña nueva" aria-label="Repite la contraseña nueva" required maxlength="200" autocomplete="new-password">
+                    <button class="btn btn-primary">Cambiar contraseña</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mb-4 cambia-datos">
+            <div class="card-body">
+                <h2 class="h5">Acceso «solo ver» <span class="badge bg-secondary" id="estadoSoloVer"></span></h2>
+                <p class="text-muted small">
+                    Para otra persona de la casa: puede consultar el estado y los avisos, pero no cambiar nada.
+                    Entra en la misma página, con esta otra contraseña.
+                </p>
+                <form id="formSoloVer">
+                    <input type="password" class="form-control mb-3" id="claveSoloVer" placeholder="Contraseña de «solo ver» (al menos 10 caracteres)" aria-label="Contraseña de solo ver" required minlength="10" maxlength="200" autocomplete="new-password">
+                    <button class="btn btn-primary" id="btnSoloVer">Activar</button>
+                    <button type="button" class="btn btn-outline-danger" id="btnQuitarSoloVer" hidden>Quitar este acceso</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mb-4 cambia-datos" id="tarjetaMovil">
+            <div class="card-body">
+                <h2 class="h5">Abrir desde el móvil</h2>
+                <p class="text-muted small mb-0" id="movilApagado" hidden>
+                    Ahora la plataforma solo se puede abrir en este equipo. Para usarla desde otros aparatos de la casa,
+                    ciérrala y vuelve a iniciarla con <code>python run_server.py --casa</code>.
+                </p>
+                <div id="movilEncendido" hidden>
+                    <div class="text-center my-3"><img id="movilQr" alt="Código QR con la dirección de la plataforma" style="max-width: 220px; width: 100%;"></div>
+                    <ol class="small">
+                        <li class="mb-2">Conecta el móvil al wifi de casa y apunta la cámara al código. También puedes escribir <span id="movilEnlaces"></span></li>
+                        <li class="mb-2">La primera vez, el móvil avisará de que no conoce esta página. Para que no vuelva a hacerlo,
+                            <a href="casa.crt" download>descarga el certificado</a> en este equipo y pásalo al móvil
+                            (por AirDrop, cable o correo).</li>
+                        <li class="mb-2"><strong>iPhone:</strong> ábrelo y ve a Ajustes → Perfil descargado → Instalar. Después, Ajustes → General →
+                            Información → Ajustes de certificados, y actívalo.<br>
+                            <strong>Android:</strong> Ajustes → busca «certificado de CA» → Instalar.</li>
+                        <li>Comprueba que su huella SHA-256 empieza por <code id="movilHuella"></code>. Si no coincide, no lo instales.</li>
+                    </ol>
+                    <p class="text-muted small mb-0">Este certificado solo sirve dentro de tu casa. Funciona mientras el móvil esté en tu wifi.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5">Sesión</h2>
+                <button class="btn btn-outline-secondary" id="btnSalir">Salir</button>
+                <button class="btn btn-outline-secondary cambia-datos" id="btnSalirTodos">Cerrar la sesión en los demás equipos</button>
+            </div>
+        </div>
+        <div class="card mb-4 cambia-datos" id="tarjetaPlazos" hidden>
+            <div class="card-body">
+                <h2 class="h5">Cuánto se guardan los datos</h2>
+                <ul class="small mb-2">
+                    <li>Tráfico analizado: <strong id="plazoTrafico"></strong></li>
+                    <li>Alertas cerradas e historial: <strong id="plazoHistorial"></strong></li>
+                    <li>Alertas abiertas y aparatos: hasta que los cierres o los borres</li>
+                </ul>
+                <p class="text-muted small mb-0">Pasado ese tiempo se borran solos, y no se pueden recuperar.</p>
+            </div>
+        </div>
+        <div class="card mb-4 cambia-datos">
+            <div class="card-body">
+                <h2 class="h5">Historial</h2>
+                <p class="text-muted small">Lo que se ha cambiado y quién ha entrado, de lo más reciente a lo más antiguo.</p>
+                <ul class="list-group list-group-flush" id="historial"></ul>
+                <button class="btn btn-sm btn-outline-secondary mt-3" id="btnMasHistorial" hidden>Ver más</button>
+            </div>
+        </div>
+    </main>
+
+    <script src="lib/bootstrap/bootstrap.bundle.min.js"></script>
+    <script src="js/config.js?v=12"></script>
+    <script src="js/cuenta.js?v=4"></script>
+</body>
+</html>

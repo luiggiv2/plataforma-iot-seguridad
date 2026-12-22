@@ -3,6 +3,7 @@ Modelo de Recomendación
 """
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, JSON
+from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -76,7 +77,8 @@ class Recommendation(Base):
     completed_at = Column(DateTime)
 
     # Metadata adicional (JSON)
-    rec_metadata = Column(JSON)
+    # MutableDict: guarda también los cambios hechos dentro del diccionario
+    rec_metadata = Column(MutableDict.as_mutable(JSON))
 
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

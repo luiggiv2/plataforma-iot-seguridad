@@ -9,6 +9,7 @@ Ejecuta:
 import logging
 
 from app.database import SessionLocal
+from app.services import explotacion
 from app.services.nvd_service import NVDService
 from app.services.correlation_service import CorrelationService
 from app.services.device_service import DeviceService
@@ -34,6 +35,9 @@ def scheduled_nvd_sync():
         correlation_service = CorrelationService(db)
         correlation_result = correlation_service.correlate_all_devices(create_alerts=True)
         logger.info(f"Correlación completada: {correlation_result}")
+
+        # Qué fallas se están atacando de verdad cambia cada día
+        explotacion.actualizar_asociadas(db)
 
         # 3. Actualizar scores de riesgo
         device_service = DeviceService(db)

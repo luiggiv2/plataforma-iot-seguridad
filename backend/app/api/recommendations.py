@@ -15,6 +15,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 from app.database import get_db
+from app.services.historial import anotar
 from app.services.recommendation_service import RecommendationService
 from app.services.alert_service import AlertService
 from app.utils.error_handling import internal_error, safe_error_payload
@@ -215,6 +216,9 @@ def get_recommendation_details(
         raise internal_error("Error obteniendo recomendación", e)
 
 
+ESTADOS = {"pending": "pendiente", "in_progress": "en progreso", "completed": "aplicada", "dismissed": "descartada"}
+
+
 @router.patch("/{recommendation_id}/status")
 def update_recommendation_status(
     recommendation_id: int = Path(..., description="ID de la recomendación"),
@@ -247,15 +251,19 @@ def update_recommendation_status(
         if notes:
             if not recommendation.rec_metadata:
                 recommendation.rec_metadata = {}
-            if 'status_history' not in recommendation.rec_metadata:
-                recommendation.rec_metadata['status_history'] = []
-            recommendation.rec_metadata['status_history'].append({
-                'from': old_status,
-                'to': status,
-                'timestamp': datetime.utcnow().isoformat(),
-                'notes': notes
-            })
+            # Lista nueva: un append() sobre la lista guardada no se detecta
+            recommendation.rec_metadata['status_history'] = [
+                *recommendation.rec_metadata.get('status_history', []),
+                {
+                    'from': old_status,
+                    'to': status,
+                    'timestamp': datetime.utcnow().isoformat(),
+                    'notes': notes
+                },
+            ]
         
+        anotar(db, "recomendacion_cambiada", f"La recomendación «{recommendation.title}» pasó a «{ESTADOS[status]}»",
+               recommendation_id=recommendation.id)
         db.commit()
         db.refresh(recommendation)
         
@@ -302,6 +310,8 @@ def complete_recommendation(
                 recommendation.rec_metadata = {}
             recommendation.rec_metadata['completion_notes'] = completion_notes
         
+        anotar(db, "recomendacion_cambiada", f"La recomendación «{recommendation.title}» pasó a «aplicada»",
+               recommendation_id=recommendation.id)
         db.commit()
         db.refresh(recommendation)
         
@@ -341,6 +351,8 @@ def dismiss_recommendation(
         recommendation.rec_metadata['dismissal_reason'] = reason
         recommendation.rec_metadata['dismissed_at'] = datetime.utcnow().isoformat()
         
+        anotar(db, "recomendacion_cambiada", f"La recomendación «{recommendation.title}» pasó a «descartada»",
+               recommendation_id=recommendation.id)
         db.commit()
         db.refresh(recommendation)
         

@@ -10,16 +10,23 @@ Esta es la aplicación principal que integra todos los módulos:
 - Análisis de tráfico
 """
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 from contextlib import asynccontextmanager
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
+from pathlib import Path
 
-from app.config import settings
-from app.database import engine, Base
-from app.api import dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
+from app import __version__
+from app.config import proteger_env, settings
+from app.database import SessionLocal, migrar
+from app.services import auth_service
+from app.api import auth, history, dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
+from app.api import casa as api_casa
+from app.utils.proteccion import NombrePermitido, Proteccion
 from app.utils.error_handling import log_internal_error, new_error_id, public_detail
 
 # Configurar logging
@@ -42,14 +49,19 @@ async def lifespan(app: FastAPI):
     logger.info(f"📊 Base de datos: {db_host}")
     logger.info(f"🔧 Entorno: {settings.environment}")
 
+    if proteger_env():
+        logger.info("🔒 .env se podía leer desde otras cuentas de este equipo: ahora solo su dueño")
+
     # Crear tablas si no existen
     try:
-        Base.metadata.create_all(bind=engine)
-        from app.database import ensure_enum_values
-        ensure_enum_values()
-        logger.info("✅ Tablas de base de datos verificadas/creadas")
+        migrar()
+        logger.info("✅ Base de datos al día")
+        with SessionLocal() as db:
+            if auth_service.cuenta(db) is None:
+                c = auth_service.codigo_inicial()
+                logger.info("🔑 Código para elegir la contraseña desde otro equipo: %s %s", c[:4], c[4:])
     except Exception as e:
-        logger.error(f"❌ Error creando tablas: {str(e)}")
+        logger.error(f"❌ Error preparando la base de datos: {str(e)}")
 
     # Pre-cargar modelos ML para inferencia inmediata
     try:
@@ -77,6 +89,7 @@ async def lifespan(app: FastAPI):
             from apscheduler.schedulers.background import BackgroundScheduler
             from app.tasks.nvd_sync import scheduled_nvd_sync
             from app.tasks.notification_retry import scheduled_notification_retry
+            from app.tasks.retencion import scheduled_retention
 
             scheduler = BackgroundScheduler()
             scheduler.add_job(
@@ -93,6 +106,16 @@ async def lifespan(app: FastAPI):
                 minutes=settings.notification_retry_interval_minutes,
                 id="notification_retry",
                 name="Reintento de notificaciones pendientes",
+                replace_existing=True,
+            )
+            scheduler.add_job(
+                scheduled_retention,
+                "interval",
+                hours=24,
+                # También al poco de arrancar: el equipo de casa no está siempre encendido.
+                next_run_time=datetime.now() + timedelta(minutes=2),
+                id="retention",
+                name="Borrado de datos antiguos",
                 replace_existing=True,
             )
             scheduler.start()
@@ -142,23 +165,29 @@ app = FastAPI(
     - Tendencias temporales
     - Análisis de riesgos
     """,
-    version="1.0.0",
+    version=__version__,
     lifespan=lifespan,
-    docs_url="/docs" if settings.environment != "production" else None,
-    redoc_url="/redoc" if settings.environment != "production" else None,
+    docs_url=None,   # /docs se sirve con archivos propios (frontend/docs.html)
+    redoc_url=None,
 )
 
 # Configurar CORS - DEBE IR ANTES de incluir los routers
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,  # Usar property en minúsculas
-    # Fase 8B.3: sin autenticación, cookies de sesión ni credenciales HTTP,
-    # allow_credentials no aporta nada y amplía la superficie. Reevaluar antes
-    # de una futura autenticación o publicación en red.
+    # El panel se sirve desde este mismo servidor, así que ninguna otra página
+    # necesita usar la sesión: las cookies no se aceptan desde otros orígenes.
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-Requested-With"],
     expose_headers=["X-Process-Time"]
+)
+
+# Solo se atiende con los nombres previstos: evita que una web ajena llegue a la
+# plataforma haciendo que su dominio apunte a este equipo (DNS rebinding).
+app.add_middleware(
+    NombrePermitido,
+    nombres=[h.strip() for h in settings.allowed_hosts.split(",") if h.strip()],
 )
 
 
@@ -187,6 +216,21 @@ async def log_requests(request: Request, call_next):
     return response
 
 
+# El último en añadirse es el primero en actuar: límites antes que nada, y las
+# cabeceras de seguridad en todas las respuestas.
+app.add_middleware(Proteccion, por_minuto=settings.rate_limit_per_minute, acceso=auth.acceso_previo)
+
+
+# Base de datos caída mientras la plataforma está en marcha
+@app.exception_handler(OperationalError)
+async def base_no_disponible(request: Request, exc: OperationalError):
+    error_id = new_error_id()
+    log_internal_error(f"base de datos no disponible en {request.method} {request.url.path}", exc, error_id)
+    return JSONResponse(status_code=503, content={
+        "detail": "No se puede abrir la base de datos. Revisa la ventana donde se inició la plataforma.",
+    })
+
+
 # Manejador de errores global
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -203,38 +247,50 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-# Incluir routers de la API
-app.include_router(dashboard.router)
-app.include_router(devices.router)
-app.include_router(alerts.router)
-app.include_router(vulnerabilities.router)
-app.include_router(recommendations.router)
-app.include_router(notifications.router)
-app.include_router(traffic.router)
-app.include_router(evaluation.router)
+# Routers de la API. Todos exigen haber entrado, salvo auth (que es la entrada).
+PROTEGIDO = [Depends(auth.exigir_acceso)]
+app.include_router(auth.router)
+app.include_router(history.router)
+app.include_router(api_casa.router)
+app.include_router(dashboard.router, dependencies=PROTEGIDO)
+app.include_router(devices.router, dependencies=PROTEGIDO)
+app.include_router(alerts.router, dependencies=PROTEGIDO)
+app.include_router(vulnerabilities.router, dependencies=PROTEGIDO)
+app.include_router(recommendations.router, dependencies=PROTEGIDO)
+app.include_router(notifications.router, dependencies=PROTEGIDO)
+app.include_router(traffic.router, dependencies=PROTEGIDO)
+app.include_router(evaluation.router, dependencies=PROTEGIDO)
 
 
-# Endpoints raíz
-@app.get("/")
-def root():
-    """Endpoint raíz con información de la API."""
-    return {
-        "name": "Plataforma de Detección de Tráfico Malicioso IoT",
-        "version": "1.0.0",
-        "status": "operational",
-        "timestamp": datetime.now().isoformat(),
-        "endpoints": {
-            "docs": "/docs",
-            "redoc": "/redoc",
-            "dashboard": "/api/dashboard",
-            "devices": "/api/devices",
-            "alerts": "/api/alerts",
-            "vulnerabilities": "/api/vulnerabilities",
-            "recommendations": "/api/recommendations",
-            "traffic": "/api/traffic",
-            "evaluation": "/api/evaluation"
-        }
-    }
+# Panel web: páginas, estilos y scripts. No contienen datos; los piden a la API.
+PANEL = Path(__file__).resolve().parents[2] / "frontend"
+app.mount("/css", StaticFiles(directory=PANEL / "css"), name="css")
+app.mount("/lib", StaticFiles(directory=PANEL / "lib"), name="lib")
+app.mount("/iconos", StaticFiles(directory=PANEL / "iconos"), name="iconos")
+app.mount("/js", StaticFiles(directory=PANEL / "js"), name="js")
+
+
+@app.get("/", include_in_schema=False)
+def inicio():
+    return RedirectResponse("/index.html")
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifiesto():
+    return FileResponse(PANEL / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/docs", include_in_schema=False)
+def docs():
+    return RedirectResponse("/docs.html")
+
+
+def _pagina(archivo: Path):
+    return lambda: FileResponse(archivo, headers={"Cache-Control": "no-cache"})
+
+
+for _archivo in sorted(PANEL.glob("*.html")):
+    app.add_api_route(f"/{_archivo.name}", _pagina(_archivo), include_in_schema=False)
 
 
 @app.get("/health")
@@ -248,7 +304,7 @@ def liveness_check():
     return {
         "status": "alive",
         "timestamp": datetime.now().isoformat(),
-        "version": "1.0.0",
+        "version": __version__,
     }
 
 
@@ -317,7 +373,7 @@ def _readiness_payload(request: Request) -> tuple[dict, int]:
         "status": status,
         "timestamp": datetime.now().isoformat(),
         "components": componentes,
-        "version": "1.0.0",
+        "version": __version__,
         "notes": {
             "recommender": "regla umbral, informativa: su ausencia degrada, nunca bloquea",
             "automated_countermeasures": False,
@@ -350,12 +406,12 @@ def legacy_health_check(request: Request):
     return JSONResponse(status_code=code, content=payload)
 
 
-@app.get("/api/info")
+@app.get("/api/info", dependencies=PROTEGIDO)
 def api_info():
     """Información detallada de la API."""
     return {
         "name": "IoT Security Platform API",
-        "version": "1.0.0",
+        "version": __version__,
         "environment": settings.environment,
         "features": {
             "ml_analysis": True,
@@ -416,19 +472,7 @@ def api_info():
         },
         "documentation": {
             "swagger": "/docs",
-            "redoc": "/redoc"
+            "openapi": "/openapi.json"
         }
     }
 
-
-if __name__ == "__main__":
-    import uvicorn
-    
-    logger.info("🚀 Iniciando servidor de desarrollo...")
-    uvicorn.run(
-        "app.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
-        log_level="info"
-    )

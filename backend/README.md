@@ -49,7 +49,7 @@ psql -d iot_security -c "GRANT ALL PRIVILEGES ON DATABASE iot_security TO iot_us
 python -c "from app.database import init_db; init_db()"
 ```
 
-> No hay migraciones (Alembic no está configurado): las tablas se crean al arrancar.
+> Las tablas se crean y se actualizan al arrancar, con las migraciones de `migrations/`. Tras cambiar un modelo: `alembic revision --autogenerate -m "descripción"`.
 
 6. **Verificar instalación**
 ```bash
@@ -71,7 +71,7 @@ python run_server.py --reload
 python run_server.py --host 127.0.0.1 --port 8000
 ```
 
-> **Uso local.** El servidor escucha por defecto solo en `127.0.0.1`. La API no exige autenticación ni usa TLS, así que no debe abrirse a la red (`--host 0.0.0.0`) sin un proxy con TLS y autenticación. Amenazas y requisitos: [`SEGURIDAD.md`](SEGURIDAD.md).
+> **Uso local.** El servidor escucha por defecto solo en `127.0.0.1`. Se entra con contraseña, pero aún no usa TLS, así que no debe abrirse a la red (`--host 0.0.0.0`) sin un proxy con TLS. Amenazas y requisitos: [`SEGURIDAD.md`](SEGURIDAD.md).
 
 Uvicorn directo (**elude** la validación de `run_server.py`):
 
@@ -106,7 +106,7 @@ backend/
 │   └── utils/
 ├── cve_baseline/          # Línea base de CVE por categoría de dispositivo
 ├── tests/
-├── requirements.txt, requirements.lock.txt
+├── requirements.txt, requirements.lock.txt, requirements-dev.txt
 ├── run_server.py
 ├── SEGURIDAD.md
 └── .env.example
@@ -127,7 +127,7 @@ ML_MODELS_BASE_PATH=
 NVD_API_KEY=your-api-key-here
 
 # Seguridad
-SECRET_KEY=your-secret-key-here
+SECRET_KEY=            # vacía: se genera una propia en .clave_sesion
 ```
 
 ### Modelos ML (v4-c, corrida `final_v4c_20261130`)
@@ -159,7 +159,6 @@ Ver [`tests/README.md`](tests/README.md).
 Una vez que el servidor esté corriendo, acceder a:
 
 - **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
 - **OpenAPI JSON**: http://localhost:8000/openapi.json
 
 ## 🔐 Seguridad
@@ -232,6 +231,7 @@ python -c "from app.config import validate_paths; print(validate_paths())"
 |---|---|
 | `requirements.txt` | **Dependencias directas**, todas con versión exacta (`==`) coincidente con el lock |
 | `requirements.lock.txt` | **Entorno transitivo completo**, reproducible |
+| `requirements-dev.txt` | El lock más lo necesario para ejecutar las pruebas |
 
 Para reproducir el entorno auditado, **use el lock**:
 

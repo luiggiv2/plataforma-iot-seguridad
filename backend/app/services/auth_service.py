@@ -1,293 +1,219 @@
-"""
-Servicio de Autenticación para API Keys
-"""
-import secrets
+"""Contraseñas, sesiones y clave del programa de captura."""
+import base64
 import hashlib
+import hmac
 import json
+import os
+import secrets
+import threading
+import time
 from datetime import datetime, timedelta
-from typing import Optional, List
+from functools import lru_cache
+from pathlib import Path
+from typing import Optional
+
+import jwt
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
 
+from app.config import DATOS, settings
+from app.models.account import HOGAR, SOLO_VER, Account
 from app.models.api_key import APIKey
-from app.utils.logger import setup_logger
 
-logger = setup_logger(__name__)
+ARCHIVO_CLAVE_SENSOR = DATOS / ".clave_sensor"
+ARCHIVO_CLAVE_SESION = DATOS / ".clave_sesion"
+CONTRASENA_MIN, CONTRASENA_MAX = 10, 200
 
 
-class AuthService:
-    """Servicio para gestión de autenticación y API keys"""
-    
-    @staticmethod
-    def generate_api_key() -> str:
-        """
-        Genera una API key segura
-        
-        Returns:
-            str: API key en formato: iot_sec_<64 caracteres hexadecimales>
-        """
-        random_bytes = secrets.token_bytes(32)
-        key_hash = hashlib.sha256(random_bytes).hexdigest()
-        return f"iot_sec_{key_hash}"
-    
-    @staticmethod
-    def create_api_key(
-        db: Session,
-        name: str,
-        owner: str,
-        description: str = None,
-        organization: str = None,
-        permissions: List[str] = None,
-        expires_in_days: int = None,
-        rate_limit_per_minute: int = 60,
-        rate_limit_per_hour: int = 1000,
-        rate_limit_per_day: int = 10000,
-        allowed_ips: List[str] = None
-    ) -> APIKey:
-        """
-        Crea una nueva API key
-        
-        Args:
-            db: Sesión de base de datos
-            name: Nombre descriptivo de la API key
-            owner: Propietario de la API key
-            description: Descripción opcional
-            organization: Organización opcional
-            permissions: Lista de permisos
-            expires_in_days: Días hasta expiración (None = sin expiración)
-            rate_limit_per_minute: Límite de requests por minuto
-            rate_limit_per_hour: Límite de requests por hora
-            rate_limit_per_day: Límite de requests por día
-            allowed_ips: Lista de IPs permitidas
-        
-        Returns:
-            APIKey: Objeto de API key creado
-        """
+# ── Contraseñas (scrypt, de la biblioteca estándar) ──────────────────────────
+
+_N, _R, _P = 2**15, 8, 3
+_scrypt_turnos = threading.Semaphore(2)   # cada cálculo usa 32 MB
+
+
+def _scrypt(contrasena: str, sal: bytes, n: int, r: int, p: int) -> bytes:
+    with _scrypt_turnos:
+        return hashlib.scrypt(contrasena.encode(), salt=sal, n=n, r=r, p=p,
+                              maxmem=256 * n * r, dklen=32)
+
+
+def hash_contrasena(contrasena: str) -> str:
+    sal = secrets.token_bytes(16)
+    h = _scrypt(contrasena, sal, _N, _R, _P)
+    return "$".join(["scrypt", str(_N), str(_R), str(_P),
+                     base64.b64encode(sal).decode(), base64.b64encode(h).decode()])
+
+
+def verificar_contrasena(contrasena: str, guardado: str) -> bool:
+    try:
+        _, n, r, p, sal, h = guardado.split("$")
+        calculado = _scrypt(contrasena, base64.b64decode(sal), int(n), int(r), int(p))
+        return hmac.compare_digest(calculado, base64.b64decode(h))
+    except (ValueError, TypeError):
+        return False
+
+
+# ── Cuentas ──────────────────────────────────────────────────────────────────
+
+def cuenta(db: Session, kind: str = HOGAR) -> Optional[Account]:
+    return db.query(Account).filter(Account.kind == kind).first()
+
+
+def guardar_contrasena(db: Session, kind: str, contrasena: str) -> Account:
+    """Crea la cuenta o cambia su contraseña; al cambiarla cierra sus sesiones."""
+    c = cuenta(db, kind)
+    if c is None:
+        c = Account(kind=kind, password_hash=hash_contrasena(contrasena), session_version=_version_inicial())
+        db.add(c)
+    else:
+        c.password_hash = hash_contrasena(contrasena)
+        c.session_version += 1
+    db.commit()
+    return c
+
+
+def _version_inicial() -> int:
+    # No repetir versiones si el acceso «solo ver» se quita y se vuelve a crear:
+    # una sesión antigua no debe valer con la cuenta nueva.
+    return int(time.time())
+
+
+def cuenta_por_contrasena(db: Session, contrasena: str) -> Optional[Account]:
+    """Se entra solo con la contraseña: ella dice qué cuenta es."""
+    encontrada = None
+    for kind in (HOGAR, SOLO_VER):
+        c = cuenta(db, kind)
+        if c and verificar_contrasena(contrasena, c.password_hash) and encontrada is None:
+            encontrada = c
+    return encontrada
+
+
+# ── Freno a los intentos fallidos (por dirección, en memoria) ────────────────
+
+class Freno:
+    LIBRES, BASE, MAXIMO, OLVIDO = 3, 30, 900, 3600
+
+    def __init__(self):
+        self._fallos: dict[str, tuple[int, float]] = {}
+        self._cerrojo = threading.Lock()
+
+    def espera(self, origen: str) -> int:
+        """Segundos que faltan para poder volver a intentarlo."""
+        with self._cerrojo:
+            n, ultimo = self._fallos.get(origen, (0, 0.0))
+        if n < self.LIBRES:
+            return 0
+        pausa = min(self.BASE * 2 ** min(n - self.LIBRES, 10), self.MAXIMO)
+        return max(0, int(ultimo + pausa - time.monotonic() + 0.999))
+
+    def fallo(self, origen: str) -> int:
+        """Cuenta un intento y devuelve cuántos lleva seguidos."""
+        ahora = time.monotonic()
+        with self._cerrojo:
+            self._fallos = {k: v for k, v in self._fallos.items() if ahora - v[1] < self.OLVIDO}
+            n = self._fallos.get(origen, (0, 0))[0] + 1
+            self._fallos[origen] = (n, ahora)
+        return n
+
+    def acierto(self, origen: str) -> None:
+        with self._cerrojo:
+            self._fallos.pop(origen, None)
+
+
+freno = Freno()
+
+
+# ── Sesiones (JWT) ───────────────────────────────────────────────────────────
+
+def escribir_privado(ruta: Path, texto: str) -> None:
+    """Escribe un archivo que solo puede leer su dueño."""
+    fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(texto)
+    os.chmod(ruta, 0o600)
+
+
+@lru_cache(maxsize=1)
+def clave_sesion() -> str:
+    """SECRET_KEY o, si falta o es la del ejemplo, una propia de esta instalación."""
+    if len(settings.secret_key) >= 32 and not settings.secret_key.startswith("your-secret-key"):
+        return settings.secret_key
+    if not ARCHIVO_CLAVE_SESION.exists():
         try:
-            # Generar clave
-            key = AuthService.generate_api_key()
-            
-            # Calcular fecha de expiración
-            expires_at = None
-            if expires_in_days:
-                expires_at = datetime.utcnow() + timedelta(days=expires_in_days)
-            
-            # Crear objeto
-            api_key = APIKey(
-                key=key,
-                name=name,
-                description=description,
-                owner=owner,
-                organization=organization,
-                is_active=True,
-                permissions=json.dumps(permissions) if permissions else json.dumps(["*"]),
-                rate_limit_per_minute=rate_limit_per_minute,
-                rate_limit_per_hour=rate_limit_per_hour,
-                rate_limit_per_day=rate_limit_per_day,
-                expires_at=expires_at,
-                allowed_ips=json.dumps(allowed_ips) if allowed_ips else None
-            )
-            
-            db.add(api_key)
-            db.commit()
-            db.refresh(api_key)
-            
-            logger.info(f"API key creada: {name} (owner: {owner})")
-            return api_key
-            
-        except Exception as e:
-            db.rollback()
-            logger.error(f"Error al crear API key: {e}")
-            raise
-    
-    @staticmethod
-    def validate_api_key(db: Session, key: str, required_permission: str = None) -> Optional[APIKey]:
-        """
-        Valida una API key y opcionalmente verifica permisos
-        
-        Args:
-            db: Sesión de base de datos
-            key: API key a validar
-            required_permission: Permiso requerido (opcional)
-        
-        Returns:
-            APIKey si es válida, None si no
-        """
-        try:
-            # Buscar API key
-            api_key = db.query(APIKey).filter(APIKey.key == key).first()
-            
-            if not api_key:
-                logger.warning(f"API key no encontrada: {key[:20]}...")
-                return None
-            
-            # Verificar validez
-            if not api_key.is_valid():
-                logger.warning(f"API key inválida o expirada: {api_key.name}")
-                return None
-            
-            # Verificar permiso si se requiere
-            if required_permission and not api_key.has_permission(required_permission):
-                logger.warning(f"API key sin permiso {required_permission}: {api_key.name}")
-                return None
-            
-            # Actualizar uso
-            api_key.increment_usage()
-            db.commit()
-            
-            return api_key
-            
-        except Exception as e:
-            logger.error(f"Error al validar API key: {e}")
-            return None
-    
-    @staticmethod
-    def revoke_api_key(db: Session, key_id: int) -> bool:
-        """
-        Revoca una API key
-        
-        Args:
-            db: Sesión de base de datos
-            key_id: ID de la API key
-        
-        Returns:
-            bool: True si se revocó exitosamente
-        """
-        try:
-            api_key = db.query(APIKey).filter(APIKey.id == key_id).first()
-            
-            if not api_key:
-                return False
-            
-            api_key.is_active = False
-            api_key.revoked_at = datetime.utcnow()
-            
-            db.commit()
-            logger.info(f"API key revocada: {api_key.name}")
-            return True
-            
-        except Exception as e:
-            db.rollback()
-            logger.error(f"Error al revocar API key: {e}")
-            return False
-    
-    @staticmethod
-    def list_api_keys(
-        db: Session,
-        owner: str = None,
-        is_active: bool = None,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[APIKey]:
-        """
-        Lista API keys con filtros
-        
-        Args:
-            db: Sesión de base de datos
-            owner: Filtrar por propietario
-            is_active: Filtrar por estado activo
-            skip: Número de registros a saltar
-            limit: Límite de registros
-        
-        Returns:
-            List[APIKey]: Lista de API keys
-        """
-        try:
-            query = db.query(APIKey)
-            
-            if owner:
-                query = query.filter(APIKey.owner == owner)
-            
-            if is_active is not None:
-                query = query.filter(APIKey.is_active == is_active)
-            
-            return query.offset(skip).limit(limit).all()
-            
-        except Exception as e:
-            logger.error(f"Error al listar API keys: {e}")
-            return []
-    
-    @staticmethod
-    def update_api_key(
-        db: Session,
-        key_id: int,
-        name: str = None,
-        description: str = None,
-        permissions: List[str] = None,
-        is_active: bool = None,
-        rate_limit_per_minute: int = None,
-        rate_limit_per_hour: int = None,
-        rate_limit_per_day: int = None
-    ) -> Optional[APIKey]:
-        """
-        Actualiza una API key
-        
-        Args:
-            db: Sesión de base de datos
-            key_id: ID de la API key
-            name: Nuevo nombre
-            description: Nueva descripción
-            permissions: Nuevos permisos
-            is_active: Nuevo estado
-            rate_limit_per_minute: Nuevo límite por minuto
-            rate_limit_per_hour: Nuevo límite por hora
-            rate_limit_per_day: Nuevo límite por día
-        
-        Returns:
-            APIKey actualizada o None
-        """
-        try:
-            api_key = db.query(APIKey).filter(APIKey.id == key_id).first()
-            
-            if not api_key:
-                return None
-            
-            if name:
-                api_key.name = name
-            if description is not None:
-                api_key.description = description
-            if permissions:
-                api_key.permissions = json.dumps(permissions)
-            if is_active is not None:
-                api_key.is_active = is_active
-            if rate_limit_per_minute:
-                api_key.rate_limit_per_minute = rate_limit_per_minute
-            if rate_limit_per_hour:
-                api_key.rate_limit_per_hour = rate_limit_per_hour
-            if rate_limit_per_day:
-                api_key.rate_limit_per_day = rate_limit_per_day
-            
-            db.commit()
-            db.refresh(api_key)
-            
-            logger.info(f"API key actualizada: {api_key.name}")
-            return api_key
-            
-        except Exception as e:
-            db.rollback()
-            logger.error(f"Error al actualizar API key: {e}")
-            return None
-    
-    @staticmethod
-    def check_rate_limit(db: Session, api_key: APIKey) -> dict:
-        """
-        Verifica los límites de rate limiting
-        
-        Args:
-            db: Sesión de base de datos
-            api_key: API key a verificar
-        
-        Returns:
-            dict: Estado del rate limiting
-        """
-        # TODO: Implementar verificación real con Redis o cache
-        # Por ahora retorna siempre permitido
-        return {
-            "allowed": True,
-            "limit_per_minute": api_key.rate_limit_per_minute,
-            "limit_per_hour": api_key.rate_limit_per_hour,
-            "limit_per_day": api_key.rate_limit_per_day,
-            "remaining_minute": api_key.rate_limit_per_minute,
-            "remaining_hour": api_key.rate_limit_per_hour,
-            "remaining_day": api_key.rate_limit_per_day
-        }
+            fd = os.open(ARCHIVO_CLAVE_SESION, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(secrets.token_urlsafe(48))
+        except FileExistsError:   # la creó otro proceso a la vez
+            pass
+    clave = ARCHIVO_CLAVE_SESION.read_text().strip()
+    if len(clave) < 32:
+        raise RuntimeError(f"{ARCHIVO_CLAVE_SESION} está incompleto: bórrelo para generar otro")
+    return clave
+
+
+def crear_sesion(c: Account, recordar: bool) -> tuple[str, int]:
+    """Devuelve el JWT y su duración en segundos."""
+    dura = settings.session_days * 86400 if recordar else settings.jwt_expiration_minutes * 60
+    ahora = int(time.time())
+    token = jwt.encode({"sub": c.kind, "ver": c.session_version, "rec": recordar,
+                        "iat": ahora, "exp": ahora + dura}, clave_sesion(), algorithm="HS256")
+    return token, dura
+
+
+def leer_sesion(db: Session, token: str) -> Optional[tuple[Account, dict]]:
+    try:
+        datos = jwt.decode(token, clave_sesion(), algorithms=["HS256"],
+                           options={"require": ["exp", "iat", "sub"]})
+    except jwt.InvalidTokenError:
+        return None
+    c = cuenta(db, datos["sub"])
+    if c is None or c.session_version != datos.get("ver"):
+        return None
+    return c, datos
+
+
+# ── Clave del programa de captura ────────────────────────────────────────────
+
+def _huella(clave: str) -> str:
+    # La clave es aleatoria (256 bits): basta SHA-256, no hace falta scrypt.
+    return hashlib.sha256(clave.encode()).hexdigest()
+
+
+def crear_clave_sensor(db: Session, nombre: str = "captura") -> str:
+    """Genera una clave nueva y anula la anterior del mismo nombre.
+
+    Solo se guarda su huella: la clave no se puede volver a consultar.
+    """
+    for vieja in db.query(APIKey).filter(APIKey.name == nombre, APIKey.is_active.is_(True)):
+        vieja.is_active, vieja.revoked_at = False, datetime.utcnow()
+    clave = "iot_" + secrets.token_urlsafe(32)
+    db.add(APIKey(key=_huella(clave), name=nombre, owner="hogar", permissions=json.dumps(["sensor"])))
+    db.commit()
+    return clave
+
+
+def validar_clave_sensor(db: Session, clave: str) -> Optional[APIKey]:
+    k = db.query(APIKey).filter(APIKey.key == _huella(clave)).first()
+    if k is None or not k.is_valid() or not k.has_permission("sensor"):
+        return None
+    if k.last_used_at is None or datetime.utcnow() - k.last_used_at > timedelta(minutes=1):
+        k.last_used_at = datetime.utcnow()
+    return k
+
+
+# ── Primera contraseña desde otro equipo ─────────────────────────────────────
+
+_codigo: Optional[str] = None
+
+
+def codigo_inicial() -> str:
+    """Se muestra en la ventana de la plataforma mientras no haya contraseña: prueba que
+    quien la elige tiene acceso a la instalación. Cambia en cada arranque."""
+    global _codigo
+    if _codigo is None:
+        _codigo = f"{secrets.randbelow(10**8):08d}"
+    return _codigo
+
+
+def codigo_valido(codigo: str) -> bool:
+    limpio = "".join(c for c in codigo if c.isdigit())
+    return hmac.compare_digest(limpio, codigo_inicial())

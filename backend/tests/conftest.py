@@ -23,6 +23,11 @@ from sqlalchemy.orm import sessionmaker, Session
 # Las pruebas de tests/test_unit_logger.py habilitan el archivo de forma
 # explicita y escriben unicamente dentro de tmp_path.
 os.environ["LOG_FILE_ENABLED"] = "false"
+# Nunca la base del .env: una prueba que olvide sustituirla no toca datos reales.
+os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["SECRET_KEY"] = "clave-solo-para-las-pruebas-" + "x" * 32
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"   # las pruebas del límite crean el suyo
+os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
 
 # Ensure backend root is on sys.path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -72,6 +77,29 @@ def db(engine):
         session.close()
         transaction.rollback()
         connection.close()
+
+
+@pytest.fixture(autouse=True)
+def acceso_concedido(request, monkeypatch):
+    """Las pruebas de la API entran como la cuenta del hogar.
+
+    Las de acceso (test_unit_acceso.py) llevan la marca `acceso_real` y pasan por
+    la comprobación de verdad.
+    """
+    if request.node.get_closest_marker("acceso_real"):
+        yield
+        return
+    from app.api import auth as api_auth
+    from app.main import app
+    exigir_acceso = api_auth.exigir_acceso
+    monkeypatch.setattr(api_auth, "exigir_acceso", lambda *a: None)   # peticiones grandes
+    app.dependency_overrides[exigir_acceso] = lambda: None
+    yield
+    app.dependency_overrides.pop(exigir_acceso, None)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "acceso_real: no salta la comprobación de acceso")
 
 
 # ── Helper factory fixtures ─────────────────────────────────────

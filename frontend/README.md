@@ -70,7 +70,7 @@ El frontend consume la API REST del backend a través de:
 ```javascript
 // Configuración en js/config.js
 const CONFIG = {
-    API_BASE_URL: 'http://localhost:8000',
+    API_BASE_URL: '',   // el panel y la API los sirve el mismo servidor
     API_ENDPOINTS: {
         dashboard: { ... },
         devices: { ... },
@@ -154,18 +154,7 @@ cd backend
 python run_server.py --reload
 ```
 
-2. **Abrir el frontend:**
-```bash
-cd frontend
-python -m http.server 8080
-```
-
-3. **Acceder al dashboard:**
-```
-http://localhost:8080/index.html
-```
-
-Abrir `index.html` como archivo (`file://`) no funciona: el backend solo acepta los orígenes de `ALLOWED_ORIGINS`.
+2. **Abrir el panel:** <http://127.0.0.1:8000>. Lo sirve el backend; abrir `index.html` como archivo (`file://`) no funciona.
 
 La plataforma es de uso local. Antes de exponerla en red, ver [`backend/SEGURIDAD.md`](../backend/SEGURIDAD.md).
 

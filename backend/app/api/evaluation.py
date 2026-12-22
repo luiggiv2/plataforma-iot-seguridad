@@ -136,7 +136,7 @@ def get_evaluation_summary() -> Dict[str, Any]:
 
     return {
         "system": "IoT Threat Identification and Decision-Making System",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "training_available": training is not None,
         "benchmarks_available": benchmarks is not None,
         "evaluation_available": evaluation is not None,

@@ -665,3 +665,24 @@ a.text-decoration-none:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* Acceso «solo ver»: sin botones que cambien datos */
+.solo-ver .cambia-datos {
+    display: none !important;
+}
+
+/* Etapas del análisis (traffic.html) */
+.pipeline-stage {
+    padding: 15px 20px;
+    border-radius: 10px;
+    text-align: center;
+    min-width: 120px;
+    transition: transform 0.2s;
+}
+.pipeline-stage:hover {
+    transform: scale(1.05);
+}
+.pipeline-stage i {
+    font-size: 1.5rem;
+    margin-bottom: 5px;
+}

@@ -546,10 +546,10 @@ class TestClassificationReview:
             ClassificationReview.traffic_analysis_id == data["analysis_id"]
         ).count() == 0
 
-    def test_malicious_batch_flags_one_review_per_flow(
+    def test_malicious_batch_groups_equal_flows_in_one_review(
         self, client_malicious, make_device, db, high_conf_review_threshold
     ):
-        """Con umbral determinista: 2 flujos maliciosos → exactamente 2 filas."""
+        """Con umbral determinista: 2 flujos maliciosos iguales → 1 fila que cuenta 2."""
         from app.models.classification_review import ClassificationReview, ReviewReason
 
         device = make_device()
@@ -560,13 +560,14 @@ class TestClassificationReview:
         })
         assert resp.status_code == 200
         data = resp.json()
-        assert data["review_count"] == 2
+        assert data["review_count"] == 1
 
         reviews = db.query(ClassificationReview).filter(
             ClassificationReview.traffic_analysis_id == data["analysis_id"]
         ).all()
-        assert len(reviews) == 2
-        assert sorted(r.review_metadata["flow_index"] for r in reviews) == [0, 1]
+        assert len(reviews) == 1
+        assert reviews[0].review_metadata["flow_count"] == 2
+        assert reviews[0].review_metadata["flow_indices"] == [0, 1]
         for r in reviews:
             assert r.reason == ReviewReason.HIGH_CONFIDENCE_MALICIOUS
             assert r.final_classification == "malicious"
@@ -848,6 +849,25 @@ class TestReviewConsolidation:
         assert review.overall_confidence == pytest.approx(0.65, abs=1e-4)
 
 
+class TestReviewGrouping:
+    def test_large_attack_leaves_few_rows_and_keeps_the_most_doubtful(self, db):
+        from app.api.traffic import _flag_batch_for_review
+        from app.models.classification_review import ClassificationReview
+
+        seguros = [_scored("Malicious", 0.99, "Malicious", 0.99, attack_type="DoS_DDoS")] * 5000
+        flojo = _scored("Malicious", 0.96, "Malicious", 0.96, attack_type="DoS_DDoS")
+        dudoso = _scored("Malicious", 0.90, "Benign", 0.90, attack_type="DoS_DDoS")
+        n = _flag_batch_for_review(db, seguros + [flojo, dudoso], None, None)
+
+        filas = db.query(ClassificationReview).all()
+        assert n == len(filas) == 2
+        por_flujos = {f.review_metadata["flow_count"]: f for f in filas}
+        assert set(por_flujos) == {5001, 1}
+        grupo = por_flujos[5001].review_metadata
+        assert grupo["flow_index"] == 5000            # el de menor soporte
+        assert len(grupo["flow_indices"]) == 20
+
+
 class TestSingleBatchEquivalence:
     """
     El mismo flujo debe comportarse igual por /analyze y /analyze-batch.
@@ -889,7 +909,7 @@ class TestSingleBatchEquivalence:
         )
         assert row.overall_confidence == pytest.approx(_MALICIOUS_FIXTURE_PROB, abs=1e-4)
 
-    def test_batch_creates_exactly_one_review_per_flow(
+    def test_batch_creates_one_review_per_group(
         self, client_malicious, make_device, db, high_conf_review_threshold
     ):
         from app.models.classification_review import ClassificationReview, ReviewReason
@@ -904,15 +924,14 @@ class TestSingleBatchEquivalence:
         data = resp.json()
         analysis_id = data["analysis_id"]
 
-        assert data["review_count"] == 3
+        assert data["review_count"] == 1
 
         rows = db.query(ClassificationReview).filter(
             ClassificationReview.traffic_analysis_id == analysis_id
         ).all()
-        assert len(rows) == 3
-
-        # flow_index exactamente [0, 1, 2], sin condicionales
-        assert sorted(r.review_metadata["flow_index"] for r in rows) == [0, 1, 2]
+        assert len(rows) == 1
+        assert rows[0].review_metadata["flow_count"] == 3
+        assert rows[0].review_metadata["flow_indices"] == [0, 1, 2]
 
         for r in rows:
             assert r.traffic_analysis_id == analysis_id

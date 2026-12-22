@@ -86,6 +86,8 @@ class NVDService:
             db_session: Sesión de base de datos SQLAlchemy
             api_key: API key de NVD (opcional, aumenta rate limit)
         """
+        if api_key == "your_nvd_api_key_here":
+            api_key = None   # el texto de ejemplo de versiones anteriores del .env.example
         self.api_key = api_key
         self.db_session = db_session
         self.headers = {}
@@ -343,7 +345,9 @@ class NVDService:
                         affected_products.append({
                             "cpe": criteria,
                             "version_start": cpe_match.get("versionStartIncluding"),
-                            "version_end": cpe_match.get("versionEndExcluding")
+                            "version_end": cpe_match.get("versionEndExcluding"),
+                            "version_start_excl": cpe_match.get("versionStartExcluding"),
+                            "version_end_incl": cpe_match.get("versionEndIncluding")
                         })
         
         # Referencias

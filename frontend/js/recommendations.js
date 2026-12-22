@@ -122,19 +122,19 @@ function renderPagination() {
     if (endPage - startPage < maxVisible - 1) startPage = Math.max(1, endPage - maxVisible + 1);
 
     if (startPage > 1) {
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(1); return false;">1</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="1">1</a></li>`;
         if (startPage > 2) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
     }
 
     for (let i = startPage; i <= endPage; i++) {
         pagesHtml += `<li class="page-item ${i === currentPage ? 'active' : ''}">
-            <a class="page-link" href="#" onclick="goToPage(${i}); return false;">${i}</a>
+            <a class="page-link" href="#" data-accion="goToPage" data-arg="${i}">${i}</a>
         </li>`;
     }
 
     if (endPage < totalPages) {
         if (endPage < totalPages - 1) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(${totalPages}); return false;">${totalPages}</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="${totalPages}">${totalPages}</a></li>`;
     }
 
     container.innerHTML = `
@@ -142,11 +142,11 @@ function renderPagination() {
         <nav>
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage - 1}); return false;">&laquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage - 1}">&laquo;</a>
                 </li>
                 ${pagesHtml}
                 <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage + 1}); return false;">&raquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage + 1}">&raquo;</a>
                 </li>
             </ul>
         </nav>
@@ -172,13 +172,13 @@ function createRecommendationCard(rec) {
     const priorityClass = getPriorityClass(rec.priority);
     const priorityIcon = getPriorityIcon(rec.priority);
     const statusBadge = getStatusBadge(rec.status);
-    const typeLabel = getTypeLabel(rec.recommendation_type);
+    const typeLabel = sanitize(getTypeLabel(rec.recommendation_type));
     const ageText = formatAge(rec.age_hours);
     
     return `
         <div class="recommendation-card border-start border-${priorityClass} border-4 p-3 mb-2" 
              style="cursor: pointer;" 
-             onclick="showRecommendationDetail(${rec.id})">
+             data-accion="showRecommendationDetail" data-arg="${rec.id}">
             <div class="row align-items-center">
                 <div class="col-auto">
                     <i class="fas ${priorityIcon} fa-2x text-${priorityClass}"></i>
@@ -187,12 +187,12 @@ function createRecommendationCard(rec) {
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <h6 class="mb-1">
-                                ${rec.title || 'Sin título'}
+                                ${sanitize(rec.title || 'Sin título')}
                                 ${statusBadge}
                             </h6>
                             <p class="text-muted small mb-1">${rec.description ? (sanitize(friendlyText(rec.description).substring(0, 150)) + '...') : 'Sin descripción disponible'}</p>
                             <div class="small text-muted">
-                                <span class="badge bg-${priorityClass} me-2">Prioridad ${rec.priority || 'N/A'}</span>
+                                <span class="badge bg-${priorityClass} me-2">Prioridad ${sanitize(rec.priority || 'N/A')}</span>
                                 <span class="badge bg-secondary me-2">${typeLabel}</span>
                                 ${rec.device_hostname ? `<i class="fas fa-microchip me-1"></i>${sanitize(rec.device_hostname)}` : ''}
                                 <span class="ms-3"><i class="fas fa-clock me-1"></i>${ageText}</span>
@@ -262,7 +262,7 @@ async function showRecommendationDetail(recId) {
         const priorityClass = getPriorityClass(rec.priority);
         const priorityIcon = getPriorityIcon(rec.priority);
         const statusBadge = getStatusBadge(rec.status);
-        const typeLabel = getTypeLabel(rec.recommendation_type);
+        const typeLabel = sanitize(getTypeLabel(rec.recommendation_type));
         
         let content = `
             <div class="alert alert-${priorityClass} border-${priorityClass}">
@@ -278,7 +278,7 @@ async function showRecommendationDetail(recId) {
             <div class="row mb-3">
                 <div class="col-md-6">
                     <strong>Prioridad:</strong>
-                    <span class="badge bg-${priorityClass} ms-2">Nivel ${rec.priority}</span>
+                    <span class="badge bg-${priorityClass} ms-2">Nivel ${sanitize(rec.priority)}</span>
                 </div>
                 <div class="col-md-6">
                     <strong>Estado:</strong>
@@ -330,7 +330,7 @@ async function showRecommendationDetail(recId) {
                     <div class="card mb-2">
                         <div class="card-body">
                             <h6 class="card-title">
-                                <span class="badge bg-primary me-2">Paso ${item.step}</span>
+                                <span class="badge bg-primary me-2">Paso ${sanitize(item.step)}</span>
                                 ${sanitize(friendlyTitle(item.action))}
                             </h6>
                             <p class="card-text small text-muted mb-0">${sanitize(friendlyText(item.details))}</p>
@@ -536,3 +536,5 @@ function showSuccess(message) {
     const _s = toast.querySelector('[data-msg]');
     if (_s) _s.textContent = String(message ?? '');
 }
+
+registrarAcciones({ applyFilters, changePageSize, clearFilters, goToPage, markCompleted, markInProgress, refreshRecommendations, showRecommendationDetail });

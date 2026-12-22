@@ -2,11 +2,11 @@
 
 Plataforma de detección de tráfico malicioso y vulnerabilidades en redes IoT domésticas. Extrae flujos de red de una captura, los clasifica con aprendizaje automático en dos niveles, genera alertas y recomienda qué hacer con cada dispositivo. Un panel web muestra los resultados.
 
-**Autores:** Luiggi Valencia y Camilo Avilán · **Licencia:** [MIT](LICENSE)
+**Autores:** Luiggi Valencia y Camilo Avilán · **Licencia:** [MIT](LICENSE) · **Novedades:** [CAMBIOS.md](CAMBIOS.md)
 
 Este repositorio incluye el código completo (plataforma, extractor y entrenamiento), los modelos ya entrenados (v4-c, corrida `final_v4c_20261130`) y las instrucciones para reproducir el trabajo.
 
-> **Prototipo de uso local.** La API no tiene autenticación ni TLS. No debe exponerse en una red: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
+> **Prototipo para usar dentro de casa (versión 2.0.0).** Se entra con contraseña y, desde otros equipos de la casa, solo con conexión cifrada (HTTPS). No debe abrirse a internet: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
 
 **Índice:** [Contenido](#contenido) · [Cómo funciona](#cómo-funciona) · [Instalación](#instalación) · [Ejecución](#ejecución) · [Enviar tráfico](#enviar-tráfico) · [Cómo reproducir el trabajo](#cómo-reproducir-el-trabajo) · [Limitaciones](#limitaciones-conocidas) · [Gotham Testbed](#laboratorio-simulado-gotham-testbed)
 
@@ -21,6 +21,8 @@ Este repositorio incluye el código completo (plataforma, extractor y entrenamie
 | `Datasets_IoT/training_v4/` | Etiquetado, partición, muestreo y entrenamiento de los modelos. Tiene su propio [README](Datasets_IoT/training_v4/README.md). |
 | `Datasets_IoT/output_v4/runs/final_v4c_20261130/` | Los 10 artefactos que carga la plataforma (27 MB): modelos, calibradores, medianas de imputación, umbrales, clases, contrato y configuración operativa. |
 | `gotham_integration/` | `enviar_flujos_v4.py`, que envía flujos a la plataforma, y `gotham_capture.sh`, que captura con tcpdump. |
+| `reconocimiento/` | `escuchar.py`, que reconoce los aparatos por lo que anuncian en la red, y `simular.py`, que lo prueba sin aparatos. |
+| `comparativa/` | Umbrales de la plataforma frente a Suricata, Snort, Zeek y Wazuh, con los programas para repetir la medida. |
 | `base_de_datos/` | Esquema de PostgreSQL (11 tablas, sin datos). |
 
 No se incluyen secretos, capturas de red ni conjuntos de datos.
@@ -51,6 +53,25 @@ El recomendador es una regla y no el DQN por una razón documentada. En la valid
 
 ## Instalación
 
+### Con Docker (la más sencilla)
+
+Solo necesita Docker. Incluye la base de datos y no hay que escribir ninguna contraseña de configuración:
+
+```bash
+git clone https://github.com/luiggiv2/plataforma-iot-seguridad.git
+cd plataforma-iot-seguridad
+./instalar.sh
+```
+
+Al terminar muestra las direcciones para abrirla en ese equipo y en el móvil, y un código de 8 números para elegir la contraseña la primera vez. El mismo comando sirve para actualizarla o si cambia la IP del equipo; los datos se conservan.
+
+- Contraseña olvidada: `docker compose exec plataforma python cuenta.py restablecer`.
+- Clave de captura: `docker compose exec plataforma python cuenta.py clave-captura` y después `export IOT_CLAVE_CAPTURA=$(docker compose exec -T plataforma cat /datos/.clave_sensor)`. Los programas que escuchan la red se ejecutan fuera de Docker.
+- Si el móvil no conecta en un Mac: Ajustes del Sistema → Red → Firewall → Opciones, y permitir Docker. Una VPN activa en el equipo o en el móvil también puede impedirlo.
+- **`docker compose down -v` borra todos los datos.** Para pararla: `docker compose stop`.
+
+### Sin Docker
+
 ```bash
 git clone https://github.com/luiggiv2/plataforma-iot-seguridad.git
 cd plataforma-iot-seguridad/backend
@@ -58,11 +79,10 @@ python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.lock.txt        # versiones exactas con las que se probó
 
 createdb iot_security                        # o con usuario propio: createuser iot_user -P
-cp .env.example .env                         # editar DATABASE_URL y SECRET_KEY
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # valor para SECRET_KEY
+install -m 600 .env.example .env             # solo tú puedes leerlo; editar DATABASE_URL
 ```
 
-Las tablas se crean al arrancar. Para crearlas a mano, hay dos opciones:
+Las tablas se crean y se actualizan al arrancar (migraciones de Alembic en `backend/migrations`). Una base creada con la versión anterior se actualiza sola y conserva sus datos. Para prepararla a mano, hay dos opciones:
 
 ```bash
 python -c "from app.database import init_db; init_db()"
@@ -75,19 +95,85 @@ psql -d iot_security -f ../base_de_datos/esquema_iot_security.sql
 
 ```bash
 cd backend && source .venv/bin/activate
-python run_server.py --port 8000   # escucha solo en 127.0.0.1 (valor por defecto)
+python run_server.py          # solo en este equipo
+python run_server.py --casa   # también desde el móvil, con HTTPS
 ```
 
 - Documentación interactiva de la API: <http://127.0.0.1:8000/docs>
 - Estado: `curl http://127.0.0.1:8000/api/ready`. Si todo está bien responde `"status": "ready"`, con la base de datos, los modelos y el recomendador disponibles.
-- Panel web: servirlo con `python -m http.server 8080` desde `frontend/` y abrir <http://localhost:8080>. Abrirlo como archivo (`file://`) no funciona: el backend solo acepta peticiones de los orígenes de `ALLOWED_ORIGINS` (CORS). La URL del backend se configura en `frontend/js/config.js`.
+- Panel web: <http://127.0.0.1:8000>. Lo sirve el propio backend. La primera vez pide elegir la contraseña del hogar, desde otro equipo hace falta además el código que aparece en la ventana del servidor.
 
 Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de cargarlos. Si alguno no coincide con `backend/app/ml/artifacts_manifest.json` o con la configuración operativa, no carga ninguno. Las huellas están en [`huellas/`](huellas/README.md).
 
+### Desde el móvil
+
+Con `--casa` (o con Docker), «Cuenta» → «Abrir desde el móvil» muestra un código QR y los pasos. El resto de la casa entra solo por HTTPS, en el puerto 8443; la conexión sin cifrar, en el 8000, sigue limitada al propio equipo.
+
+El certificado lo crea la propia instalación. Para que el móvil no avise, se instala una vez el de la casa, que solo vale para direcciones privadas y nombres `.local`. **No abras estos puertos a internet en el router.**
+
+### Acceso
+
+| Quién | Qué puede hacer |
+|---|---|
+| Cuenta del hogar | Todo. No hay nombres de usuario: se entra con la contraseña |
+| «Solo ver» (opcional, se activa en «Cuenta») | Consultar, sin cambiar nada |
+| Programa de captura | Enviar tráfico y aparatos detectados con su clave, y nada más |
+
+En «Cuenta» también está el historial: qué se ha cambiado, quién ha entrado y desde qué equipo.
+
+Si se olvida la contraseña: `python cuenta.py restablecer`, en `backend/`.
+
+### Alertas
+
+- **Una alerta por ataque.** Si el mismo aparato repite el mismo tipo de ataque, se suma a la alerta abierta, que indica cuántas veces ha pasado y cuándo fue la última. A la quinta pasa a crítica. Tras 24 horas sin repetirse, el siguiente abre una alerta nueva.
+- **«¿Qué fue?»** En cada detección se puede responder «Fue un ataque», «Falsa alarma» o «No lo sé», y cambiar de respuesta. Una falsa alarma se cierra y deja de contar en el riesgo. El mismo aviso del mismo aparato deja de molestar 1 hora; si se confirma, 8 horas, y desde la tercera vez, 24. Solo se anota. Si llega algo más del doble de intenso, u otro tipo de ataque, avisa en el acto (`FALSE_ALARM_QUIET_HOURS` pone el máximo; 0 para avisar siempre). [Cómo se eligió](backend/SEGURIDAD.md#silencio-tras-una-falsa-alarma).
+- Las respuestas se guardan. Todavía no cambian el detector.
+
+Para probarlo sin aparatos, con el servidor en marcha: `python simular_ataque.py`, en `reconocimiento/`. No envía nada a la red.
+
+Los umbrales y su comparación con Suricata, Snort, Zeek y Wazuh están en [`comparativa/`](comparativa/README.md).
+
+### Cuánto se guardan los datos
+
+| Datos | Plazo | Ajuste en `.env` |
+|---|---|---|
+| Tráfico analizado | 90 días | `RETENTION_TRAFFIC_DAYS` |
+| Alertas cerradas e historial | 1 año | `RETENTION_HISTORY_DAYS` |
+| Alertas abiertas y aparatos | Hasta que se cierran o se borran | — |
+
+El borrado es automático (a los 2 minutos de arrancar y cada 24 horas) y **no se puede deshacer**. Con 0 no se borra nada. También se aplica a los datos que ya hubiera al actualizar desde una versión anterior.
+
+## Reconocer los aparatos
+
+Los aparatos se anuncian al conectarse (ARP, DHCP, mDNS y SSDP). `escuchar.py` lee esos mensajes, sin enviar nada a la red, y la plataforma propone qué es cada uno. En «Dispositivos» se confirma, se corrige o se marca como desconocido.
+
+```bash
+# una sola vez, en backend/
+python cuenta.py clave-captura
+
+# en reconocimiento/, con el entorno de backend activado
+sudo tcpdump -i en0 -U -w - 'arp or port 67 or port 68 or port 5353 or port 1900' | python escuchar.py
+python escuchar.py --pcap captura.pcapng      # o desde una captura guardada
+```
+
+Cuando se conocen la marca y el modelo, se buscan sus fallas publicadas en NVD, a donde solo se envían esos dos datos. Una falla es «comprobada» si el aparato anuncia una versión de software afectada; si no, es «posible», y todas las posibles van en una sola alerta.
+
+**Probarlo sin aparatos.** `simular.py` fabrica los mensajes de cuatro aparatos inventados y los pasa por el mismo lector. Quedan marcados como «Simulado»; las fallas que se les asocian son reales.
+
+```bash
+python simular.py            # aparecen uno a uno en «Dispositivos»
+python simular.py --borrar   # los quita
+```
+
+**Nivel de riesgo** (`backend/app/services/riesgo.py`). Cuentan las fallas comprobadas y los ataques sin resolver; las posibles se muestran como pendientes, sin sumar. Una falla pesa más si se puede atacar desde internet, si es probable que se ataque ([EPSS](https://www.first.org/epss/)) y, sobre todo, si ya hay ataques reales ([catálogo KEV de CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)). Manda lo más grave: muchos avisos leves no suman un «crítico». Los pesos son un criterio de prudencia, no una probabilidad medida. Esta fórmula sustituye en la v2 a la de la tesis; el detector y el recomendador no cambian.
+
+Límites: el fabricante sale de la lista pública de direcciones MAC del IEEE (`backend/app/data/`); el tipo y el modelo, solo si el aparato los anuncia y hay una regla para él. Los móviles cambian de dirección y pueden aparecer repetidos. Los aciertos con aparatos reales no se han medido todavía.
+
 ## Enviar tráfico
 
-1. Registrar el dispositivo, desde el panel o con `POST /api/devices/` y su IP.
-2. Enviar flujos de una de estas formas:
+1. Tener el dispositivo en el panel, con su IP: con el [reconocimiento automático](#reconocer-los-aparatos) o con «Añadir a mano», en «Dispositivos».
+2. Crear la clave del programa de captura, una sola vez: `python cuenta.py clave-captura`, en `backend/`. En el mismo equipo, el emisor la lee solo.
+3. Enviar flujos de una de estas formas:
 
 ```bash
 cd gotham_integration
@@ -120,6 +206,7 @@ Con el entorno de [Instalación](#instalación), sin PostgreSQL ni servidor (bas
 ```bash
 cd backend
 cp -n .env.example .env
+pip install -r requirements-dev.txt
 pytest tests --ignore=tests/manual_tests.py --ignore=tests/test_integration.py
 ```
 
@@ -205,18 +292,35 @@ El nivel 2 obtiene un F1-macro medio de 0,532 en la prueba.
 | Reproducción de 4 capturas de GothAM con el emisor (276.709 flujos, 531 lotes) | 531 lotes con HTTP 200. Latencia de la API por lote: mediana 25 ms, p95 0,64 s, máximo 0,96 s (lotes de 10.000 flujos). Unos 136 ms por cada 1.000 flujos. |
 | Latencia estimada de captura a alerta, por simulación sobre las 16 capturas de GothAM con las reglas de cierre del extractor, el volcado de 5 s, la ventana de 30 s y el tiempo de API medido | Hubo alerta en 7 de las 9 capturas de ataque, con mediana de 30 s (hasta 60 s según la fase de la ventana). Los flujos que cierran por inactividad (UDP, escaneos, C&C) suman 120 s. No hubo alerta en la fuerza bruta MQTT (Metasploit) ni en la inundación UDP de Mirai: el detector marcó el 0,06 % y el 0,5 % de sus flujos, y ningún lote pasó del 9 %. En 4,65 h de tráfico benigno del laboratorio hubo 1 alerta falsa. |
 
+### Repetición con la rama v2 (22-12-2026)
+
+La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaron las dependencias (no las de los modelos) y se repitió:
+
+| Prueba | Resultado |
+|---|---|
+| Backend sin servidor | 594 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
+| Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
+| Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |
+| Reconocimiento con `simular.py`, servidor real, NVD y Chrome | Los 4 aparatos identificados, con sus fallas asociadas en 35-70 s (según la respuesta de NVD) |
+| HTTPS (`--casa`) desde la dirección de red del equipo, con vista de móvil en Chrome | Correcto; sin cifrar no se puede entrar por la red. También se abrió y se usó desde el navegador de un móvil real |
+| Instalación con Docker en Mac (`instalar.sh`), reinstalación y reinicio | Correcta desde el propio equipo; se conservan los datos |
+| Emisor en vivo con la API detenida a mitad del envío | 240 de 240 flujos registrados, sin duplicados |
+
+No se repitieron las reproducciones de GothAM ni las medidas de latencia.
+
 Las pruebas se ejecutan así:
 
 ```bash
 cd backend && pytest tests --ignore=tests/manual_tests.py --ignore=tests/test_integration.py
 # integración, con el servidor en marcha:
-IOT_TEST_BASE_URL=http://127.0.0.1:8000 pytest tests/test_integration.py
+IOT_TEST_BASE_URL=http://127.0.0.1:8000 IOT_TEST_PASSWORD='contraseña del panel' pytest tests/test_integration.py
 ```
 
 ## Limitaciones conocidas
 
 - El detector se evaluó en el test de los conjuntos públicos: FPR 1,95 % y FNR 2,9 %. En redes no vistas generaliza mal: FPR de 0,99 en Edge-IIoTset y de 0,56 en CIC-ToN-IoT.
-- **Uso local.** La API no exige autenticación (el JWT está declarado pero no se aplica), no hay roles y no usa TLS. Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que habría que cumplir antes de exponerla en red; todo eso queda como trabajo futuro.
+- **Solo dentro de casa.** Por defecto escucha en `127.0.0.1`; con `--casa`, también en la red de casa por HTTPS. No tiene segundo factor ni una revisión de seguridad externa. `backend/SEGURIDAD.md` documenta las amenazas (A1–A13) y lo que falta antes de abrirla fuera.
 - **No se ejecutan acciones sobre la red.** La plataforma solo recomienda, con la regla del umbral. Las rutas `/api/devices/{id}/block|unblock`, que solo marcaban el inventario, responden 403 (`DEVICE_BLOCK_ENDPOINTS_ENABLED=false`). El bloqueo con aprobación humana queda como trabajo futuro.
 - **Vulnerabilidades.** La correlación con CVE indica si la aplicabilidad está comprobada (fabricante, modelo y versión de software dentro del rango afectado) o es solo una posible coincidencia. En el segundo caso el panel dice "Posible vulnerabilidad" y "Dispositivos posiblemente afectados". No se comprueba el hardware. El puntaje CVSS se presenta como gravedad general de la falla, no como riesgo en el hogar.
 
