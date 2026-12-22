@@ -2,11 +2,11 @@
 
 Plataforma de detección de tráfico malicioso y vulnerabilidades en redes IoT domésticas. Extrae flujos de red de una captura, los clasifica con aprendizaje automático en dos niveles, genera alertas y recomienda qué hacer con cada dispositivo. Un panel web muestra los resultados.
 
-**Autores:** Luiggi Valencia y Camilo Avilán · **Licencia:** [MIT](LICENSE)
+**Autores:** Luiggi Valencia y Camilo Avilán · **Licencia:** [MIT](LICENSE) · **Novedades:** [CAMBIOS.md](CAMBIOS.md)
 
 Este repositorio incluye el código completo (plataforma, extractor y entrenamiento), los modelos ya entrenados (v4-c, corrida `final_v4c_20261130`) y las instrucciones para reproducir el trabajo.
 
-> **Prototipo de uso local.** Se entra con contraseña, pero todavía no usa TLS. No debe exponerse en una red: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
+> **Prototipo para usar dentro de casa (versión 2.0.0).** Se entra con contraseña y, desde otros equipos de la casa, solo con conexión cifrada (HTTPS). No debe abrirse a internet: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
 
 **Índice:** [Contenido](#contenido) · [Cómo funciona](#cómo-funciona) · [Instalación](#instalación) · [Ejecución](#ejecución) · [Enviar tráfico](#enviar-tráfico) · [Cómo reproducir el trabajo](#cómo-reproducir-el-trabajo) · [Limitaciones](#limitaciones-conocidas) · [Gotham Testbed](#laboratorio-simulado-gotham-testbed)
 
@@ -22,6 +22,7 @@ Este repositorio incluye el código completo (plataforma, extractor y entrenamie
 | `Datasets_IoT/output_v4/runs/final_v4c_20261130/` | Los 10 artefactos que carga la plataforma (27 MB): modelos, calibradores, medianas de imputación, umbrales, clases, contrato y configuración operativa. |
 | `gotham_integration/` | `enviar_flujos_v4.py`, que envía flujos a la plataforma, y `gotham_capture.sh`, que captura con tcpdump. |
 | `reconocimiento/` | `escuchar.py`, que reconoce los aparatos por lo que anuncian en la red, y `simular.py`, que lo prueba sin aparatos. |
+| `comparativa/` | Umbrales de la plataforma frente a Suricata, Snort, Zeek y Wazuh, con los programas para repetir la medida. |
 | `base_de_datos/` | Esquema de PostgreSQL (11 tablas, sin datos). |
 
 No se incluyen secretos, capturas de red ni conjuntos de datos.
@@ -302,7 +303,7 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
 | Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |
 | Reconocimiento con `simular.py`, servidor real, NVD y Chrome | Los 4 aparatos identificados, con sus fallas asociadas en 35-70 s (según la respuesta de NVD) |
-| HTTPS (`--casa`) desde la dirección de red del equipo, con vista de móvil en Chrome | Correcto; sin cifrar no se puede entrar por la red. No se probó con un móvil real |
+| HTTPS (`--casa`) desde la dirección de red del equipo, con vista de móvil en Chrome | Correcto; sin cifrar no se puede entrar por la red. También se abrió y se usó desde el navegador de un móvil real |
 | Instalación con Docker en Mac (`instalar.sh`), reinstalación y reinicio | Correcta desde el propio equipo; se conservan los datos |
 | Emisor en vivo con la API detenida a mitad del envío | 240 de 240 flujos registrados, sin duplicados |
 
@@ -319,7 +320,7 @@ IOT_TEST_BASE_URL=http://127.0.0.1:8000 IOT_TEST_PASSWORD='contraseña del panel
 ## Limitaciones conocidas
 
 - El detector se evaluó en el test de los conjuntos públicos: FPR 1,95 % y FNR 2,9 %. En redes no vistas generaliza mal: FPR de 0,99 en Edge-IIoTset y de 0,56 en CIC-ToN-IoT.
-- **Uso local.** Se entra con contraseña, pero no usa TLS. Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que falta antes de abrirlo a la red.
+- **Solo dentro de casa.** Por defecto escucha en `127.0.0.1`; con `--casa`, también en la red de casa por HTTPS. No tiene segundo factor ni una revisión de seguridad externa. `backend/SEGURIDAD.md` documenta las amenazas (A1–A13) y lo que falta antes de abrirla fuera.
 - **No se ejecutan acciones sobre la red.** La plataforma solo recomienda, con la regla del umbral. Las rutas `/api/devices/{id}/block|unblock`, que solo marcaban el inventario, responden 403 (`DEVICE_BLOCK_ENDPOINTS_ENABLED=false`). El bloqueo con aprobación humana queda como trabajo futuro.
 - **Vulnerabilidades.** La correlación con CVE indica si la aplicabilidad está comprobada (fabricante, modelo y versión de software dentro del rango afectado) o es solo una posible coincidencia. En el segundo caso el panel dice "Posible vulnerabilidad" y "Dispositivos posiblemente afectados". No se comprueba el hardware. El puntaje CVSS se presenta como gravedad general de la falla, no como riesgo en el hogar.
 

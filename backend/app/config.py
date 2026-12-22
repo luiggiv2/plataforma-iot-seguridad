@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     # Application Configuration
     # ═══════════════════════════════════════════════════════════════
     app_name: str = "IoT Security Platform"
-    app_version: str = "1.0.0"
+    app_version: str = "2.0.0"
     environment: str = "development"  # development, staging, production
     debug: bool = False
     workers: int = 4

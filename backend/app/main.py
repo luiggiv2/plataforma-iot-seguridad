@@ -20,6 +20,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from app import __version__
 from app.config import proteger_env, settings
 from app.database import SessionLocal, migrar
 from app.services import auth_service
@@ -164,7 +165,7 @@ app = FastAPI(
     - Tendencias temporales
     - Análisis de riesgos
     """,
-    version="1.0.0",
+    version=__version__,
     lifespan=lifespan,
     docs_url=None,   # /docs se sirve con archivos propios (frontend/docs.html)
     redoc_url=None,
@@ -303,7 +304,7 @@ def liveness_check():
     return {
         "status": "alive",
         "timestamp": datetime.now().isoformat(),
-        "version": "1.0.0",
+        "version": __version__,
     }
 
 
@@ -372,7 +373,7 @@ def _readiness_payload(request: Request) -> tuple[dict, int]:
         "status": status,
         "timestamp": datetime.now().isoformat(),
         "components": componentes,
-        "version": "1.0.0",
+        "version": __version__,
         "notes": {
             "recommender": "regla umbral, informativa: su ausencia degrada, nunca bloquea",
             "automated_countermeasures": False,
@@ -410,7 +411,7 @@ def api_info():
     """Información detallada de la API."""
     return {
         "name": "IoT Security Platform API",
-        "version": "1.0.0",
+        "version": __version__,
         "environment": settings.environment,
         "features": {
             "ml_analysis": True,
