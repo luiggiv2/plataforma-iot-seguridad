@@ -48,10 +48,10 @@ def _require_gotham(path: Path) -> None:
     If the cache IS present but the file is missing, fail loudly: that means the
     path is stale, not that the data is unavailable.
     """
-    if not CACHE_ROOT.is_dir():
-        pytest.skip(f"Cache del extractor v4 no disponible ({CACHE_ROOT})")
+    if not GOTHAM_DIR.is_dir():
+        pytest.skip(f"Capturas de GothAM no disponibles ({GOTHAM_DIR})")
     if not path.exists():
-        pytest.fail(f"No se encuentra {path} aunque {CACHE_ROOT} existe: ruta obsoleta.")
+        pytest.fail(f"No se encuentra {path} aunque {GOTHAM_DIR} existe: ruta obsoleta.")
 
 
 # ── Fixtures ──────────────────────────────────────────────────────
@@ -387,6 +387,6 @@ class TestDatasetPathResolution:
         assert Path.home().name not in str(GOTHAM_MIRAI.relative_to(PROJECT_ROOT))
 
     def test_gotham_source_is_locatable_when_data_is_present(self):
-        if not CACHE_ROOT.is_dir():
-            pytest.skip(f"Cache del extractor v4 no disponible ({CACHE_ROOT})")
-        assert GOTHAM_MIRAI.exists(), f"{GOTHAM_MIRAI} no existe aunque {CACHE_ROOT} sí: ruta obsoleta."
+        if not GOTHAM_DIR.is_dir():
+            pytest.skip(f"Capturas de GothAM no disponibles ({GOTHAM_DIR})")
+        assert GOTHAM_MIRAI.exists(), f"{GOTHAM_MIRAI} no existe aunque {GOTHAM_DIR} sí: ruta obsoleta."
