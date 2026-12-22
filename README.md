@@ -77,7 +77,7 @@ python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.lock.txt        # versiones exactas con las que se probó
 
 createdb iot_security                        # o con usuario propio: createuser iot_user -P
-cp .env.example .env                         # editar DATABASE_URL
+install -m 600 .env.example .env             # solo tú puedes leerlo; editar DATABASE_URL
 ```
 
 Las tablas se crean y se actualizan al arrancar (migraciones de Alembic en `backend/migrations`). Una base creada con la versión anterior se actualiza sola y conserva sus datos. Para prepararla a mano, hay dos opciones:
@@ -290,7 +290,7 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 583 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 594 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
 | Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |

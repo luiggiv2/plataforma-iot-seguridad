@@ -285,6 +285,20 @@ settings = Settings()
 # Funciones de utilidad
 # ═══════════════════════════════════════════════════════════════
 
+def proteger_env(ruta: Path = Path(".env")) -> bool:
+    """Quita a las demás cuentas del equipo el acceso a .env, que guarda contraseñas.
+
+    Devuelve True si lo ha cambiado. En Windows los permisos funcionan de otra forma.
+    """
+    try:
+        if os.name != "posix" or not ruta.stat().st_mode & 0o077:
+            return False
+        ruta.chmod(0o600)
+        return True
+    except OSError:   # no hay .env (Docker) o es de otra cuenta
+        return False
+
+
 def get_settings() -> Settings:
     """Obtener instancia de configuración (útil para dependency injection)"""
     return settings

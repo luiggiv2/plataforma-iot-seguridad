@@ -20,7 +20,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from app.config import settings
+from app.config import proteger_env, settings
 from app.database import SessionLocal, migrar
 from app.services import auth_service
 from app.api import auth, history, dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
@@ -47,6 +47,9 @@ async def lifespan(app: FastAPI):
     db_host = settings.database_url.split("@")[1] if "@" in settings.database_url else "configured"
     logger.info(f"📊 Base de datos: {db_host}")
     logger.info(f"🔧 Entorno: {settings.environment}")
+
+    if proteger_env():
+        logger.info("🔒 .env se podía leer desde otras cuentas de este equipo: ahora solo su dueño")
 
     # Crear tablas si no existen
     try:
@@ -214,7 +217,7 @@ async def log_requests(request: Request, call_next):
 
 # El último en añadirse es el primero en actuar: límites antes que nada, y las
 # cabeceras de seguridad en todas las respuestas.
-app.add_middleware(Proteccion, por_minuto=settings.rate_limit_per_minute)
+app.add_middleware(Proteccion, por_minuto=settings.rate_limit_per_minute, acceso=auth.acceso_previo)
 
 
 # Base de datos caída mientras la plataforma está en marcha

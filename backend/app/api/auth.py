@@ -7,10 +7,10 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.models.account import HOGAR, SOLO_VER, Account
 from app.services import auth_service as auth
 from app.services.historial import anotar, quien_es
@@ -88,6 +88,20 @@ def exigir_acceso(request: Request, response: Response, db: Session = Depends(ge
     # Renovar a mitad de vida: quien la usa a menudo no tiene que volver a entrar.
     if time.time() > (datos["iat"] + datos["exp"]) / 2:
         _poner_cookie(request, response, c, bool(datos.get("rec")))
+
+
+def acceso_previo(scope) -> Optional[tuple[int, str]]:
+    """La misma comprobación, antes de leer una petición grande (ver Proteccion)."""
+    db = SessionLocal()
+    try:
+        exigir_acceso(Request(scope), Response(), db)
+    except HTTPException as e:
+        return e.status_code, e.detail
+    except OperationalError:
+        return 503, "No se puede abrir la base de datos. Revisa la ventana donde se inició la plataforma."
+    finally:
+        db.close()
+    return None
 
 
 def exigir_hogar(request: Request, db: Session = Depends(get_db)) -> Account:

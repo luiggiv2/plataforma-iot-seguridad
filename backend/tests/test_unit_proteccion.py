@@ -23,7 +23,7 @@ CLAVE, VISOR = "una frase para casa", "frase para mirar"
 
 @pytest.fixture
 def mini():
-    def crear(por_minuto=0):
+    def crear(por_minuto=0, acceso=lambda scope: None):
         a = FastAPI()
 
         @a.post("/api/x")
@@ -35,7 +35,7 @@ def mini():
         def ver():
             return {}
 
-        a.add_middleware(proteccion.Proteccion, por_minuto=por_minuto)
+        a.add_middleware(proteccion.Proteccion, por_minuto=por_minuto, acceso=acceso)
         return a
     return crear
 
@@ -67,6 +67,58 @@ def test_limite_de_tamano(mini):
     assert c.post("/api/x", content=mega + b"x").status_code == 413
     assert c.post("/api/traffic/analyze-batch", content=mega * 2).status_code == 200
     assert c.post("/api/traffic/analyze-batch", headers={"content-length": str(33 * proteccion.MB)}).status_code == 413
+
+
+def _sin_leer(ruta, cabeceras, aplicacion=app):
+    """Envía solo las cabeceras: falla si la plataforma intenta leer el cuerpo."""
+    import asyncio
+    salida = []
+
+    async def receive():
+        raise AssertionError("leyó el cuerpo antes de comprobar el acceso")
+
+    async def send(m):
+        salida.append(m)
+
+    cab = {"host": "127.0.0.1", "content-type": "application/json", **cabeceras}
+    asyncio.run(aplicacion({
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+        "path": ruta, "raw_path": ruta.encode(), "query_string": b"", "root_path": "",
+        "headers": [(k.encode(), v.encode()) for k, v in cab.items()],
+        "client": ("10.0.0.9", 1), "server": ("127.0.0.1", 8000)}, receive, send))
+    return salida[0]["status"], dict(salida[0]["headers"])
+
+
+@pytest.mark.acceso_real
+@pytest.mark.parametrize("ruta", ["/api/traffic/analyze-batch", "/api/devices/", "/api/auth/login"])
+@pytest.mark.parametrize("extra", [{}, {"x-api-key": "iot_inventada"}, {"cookie": "iot_sesion=falsa"}])
+def test_sin_acceso_no_se_lee_una_peticion_grande(nuevo, ruta, extra):
+    nuevo()
+    codigo, cab = _sin_leer(ruta, {"content-length": str(proteccion.CUERPO_SIN_ACCESO + 1), **extra})
+    assert codigo == 401 and cab[b"connection"] == b"close"
+
+
+@pytest.mark.acceso_real
+def test_con_acceso_un_lote_grande_llega_a_su_ruta(nuevo, db):
+    c = nuevo()
+    grande = b'{"flows": [' + b" " * proteccion.MB * 2 + b"]}"
+    json_ = {"content-type": "application/json"}
+    clave = auth.crear_clave_sensor(db)
+    # La ruta lo ha leído y lo rechaza por estar vacío, no por el acceso
+    assert c.post("/api/traffic/analyze-batch", content=grande, headers={**json_, "X-API-Key": clave}).status_code == 400
+    # La clave de captura no abre otras rutas, y se sabe antes de leer
+    codigo, _ = _sin_leer("/api/alerts/", {"content-length": "100000", "x-api-key": clave})
+    assert codigo == 403
+
+
+def test_env_solo_para_su_dueno(tmp_path):
+    from app.config import proteger_env
+    f = tmp_path / ".env"
+    assert proteger_env(f) is False      # no existe
+    f.write_text("CLAVE=x")
+    f.chmod(0o644)
+    assert proteger_env(f) is True and f.stat().st_mode & 0o777 == 0o600
+    assert proteger_env(f) is False
 
 
 def test_cuerpo_sin_tamano_declarado(mini):
@@ -142,6 +194,8 @@ def nuevo(db, monkeypatch):
     monkeypatch.setattr(auth, "_N", 2**4)
     monkeypatch.setattr(auth, "freno", auth.Freno())
     app.dependency_overrides[get_db] = lambda: db
+    monkeypatch.setattr(api_auth, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
     yield lambda ip="127.0.0.1": TestClient(app, client=(ip, 5000))
     app.dependency_overrides.clear()
 

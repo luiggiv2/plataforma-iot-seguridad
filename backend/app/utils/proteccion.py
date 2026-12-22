@@ -5,11 +5,14 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import PlainTextResponse
 
 MB = 1024 * 1024
 CUERPO_MAX = 1 * MB
+# A partir de este tamaño se comprueba el acceso antes de leer la petición.
+CUERPO_SIN_ACCESO = 64 * 1024
 # Un lote de 10.000 flujos (el máximo) ocupa unos 19 MB.
 CUERPO_MAX_LOTE = 32 * MB
 RUTA_LOTE = "/api/traffic/analyze-batch"
@@ -88,10 +91,15 @@ class NombrePermitido:
 
 
 class Proteccion:
-    """Middleware ASGI: corta antes de leer el cuerpo y añade las cabeceras."""
+    """Middleware ASGI: corta antes de leer el cuerpo y añade las cabeceras.
 
-    def __init__(self, app, por_minuto: int):
-        self.app = app
+    `acceso(scope)` devuelve None si quien llama puede entrar, o (código, texto).
+    FastAPI lee el cuerpo antes de comprobar el acceso; aquí se hace al revés con las
+    peticiones grandes, para que nadie sin acceso ocupe memoria con ellas.
+    """
+
+    def __init__(self, app, por_minuto: int, acceso):
+        self.app, self.acceso = app, acceso
         self.cupo = Cupo(por_minuto)
 
     async def __call__(self, scope, receive, send):
@@ -109,6 +117,9 @@ class Proteccion:
             await send(mensaje)
 
         rechazo = self._rechazo(scope) if api else None
+        if api and not rechazo and int(Headers(scope=scope).get("content-length", "0")) > CUERPO_SIN_ACCESO:
+            negado = await run_in_threadpool(self.acceso, scope)
+            rechazo = negado and (*negado, {"connection": "close"})
         if rechazo:
             codigo, texto, extra = rechazo
             cuerpo = json.dumps({"detail": texto}, ensure_ascii=False).encode()

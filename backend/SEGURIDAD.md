@@ -26,7 +26,7 @@ Lo que sí tiene:
 - **Sesión en un JWT dentro de una cookie** `HttpOnly` y `SameSite=Strict` (y `Secure` con HTTPS). Dura 30 días, o 60 minutos sin «mantener la sesión abierta», y se renueva con el uso. Cambiar la contraseña cierra las demás sesiones. «Salir» borra la cookie de ese navegador; para anular una sesión en otro equipo está «cerrar la sesión en los demás equipos».
 - **Freno a los intentos de entrar:** 3 fallos y después esperas de 30 s a 15 min, por dirección. Se guarda en memoria y se pone a cero al reiniciar.
 - **Protección frente a otras páginas web:** se comprueba el origen en cada cambio y solo se atienden los nombres de `ALLOWED_HOSTS`, el nombre `.local` del equipo y direcciones IP.
-- **Límites:** 600 peticiones por minuto y equipo (`RATE_LIMIT_PER_MINUTE`), con un cupo aparte para el programa de captura; 1 MB por petición y 32 MB por lote de tráfico, que es lo que cabe en 10.000 flujos con margen. El tamaño se comprueba antes de leer la petición, pero la contraseña o la clave, después: alguien sin acceso todavía puede enviar peticiones de hasta 32 MB, dentro de su cupo.
+- **Límites:** 600 peticiones por minuto y equipo (`RATE_LIMIT_PER_MINUTE`), con un cupo aparte para el programa de captura; 1 MB por petición y 32 MB por lote de tráfico, que es lo que cabe en 10.000 flujos con margen. El tamaño se comprueba antes de leer la petición y, si pasa de 64 KB, también la sesión o la clave: quien no tiene acceso no puede ocupar memoria con envíos grandes.
 - **Borrado automático:** tráfico a los 90 días; alertas cerradas e historial al año (`app/tasks/retencion.py`). No alcanza a los archivos de `logs/` ni a las copias que haga cada uno.
 - **Falsas alarmas con límite** de tiempo y de intensidad (sección 3).
 - **Historial de cambios,** visible en «Cuenta»: entradas, intentos frenados, contraseñas, dispositivos, alertas y recomendaciones, con la cuenta y el equipo. Una prueba falla si se añade una ruta que cambia algo y no se anota. La plataforma no ofrece forma de editarlo, pero quien tenga acceso a la base de datos sí podría.
@@ -37,7 +37,7 @@ Lo que sí tiene:
 - **CORS limitado a orígenes locales** (`ALLOWED_ORIGINS`).
 - **Validación estricta de la entrada de análisis.** El contrato es `cicflow_base_v3` y cualquier otro esquema se rechaza con 422. Si el dispositivo no existe, la API responde 404.
 - **Verificación de integridad de los 10 artefactos del modelo antes de deserializarlos** (`app/ml/artifact_integrity.py`), comparando su SHA-256 con el manifiesto `artifacts_manifest.json`.
-- **Secretos fuera del código:** van en `.env`, que no se distribuye.
+- **Secretos fuera del código:** van en `.env`, que no se distribuye. Al arrancar, la plataforma le quita el acceso a las demás cuentas del equipo (permisos 600; no en Windows).
 - **Texto de la red escapado en el panel** (`sanitize`).
 - **Rutas de bloqueo desactivadas** (sección 3).
 
@@ -49,9 +49,9 @@ Lo que sí tiene:
 | A2 | Acciones de cambio | Un usuario sin permiso resuelve alertas, cambia el inventario o activa acciones. | **Resuelto en la v2:** el acceso «solo ver» no puede cambiar nada, y los cambios quedan en el historial. | — |
 | A3 | Transporte | Se espían o se manipulan tokens, alertas o datos del hogar en la red. | **Resuelto en la v2 dentro de casa:** HTTPS con certificado propio. | Instalar el certificado en cada móvil. |
 | A4 | `/api/traffic/analyze-batch` | Un emisor falso envía flujos fabricados, lo que genera alertas falsas, o satura un dispositivo para tapar un ataque real. | Se exige la clave de captura. | Validar que el emisor puede reportar ese `device_id` y límite de peticiones. |
-| A5 | Disponibilidad | Lotes enormes o muchas peticiones agotan la CPU o la base de datos. | **Resuelto en parte:** máximo de 10.000 flujos por lote, de tamaño y de peticiones por equipo. | Comprobar el acceso antes de leer lotes grandes. |
-| A6 | Artefactos del modelo (`joblib`) | Sustituir un artefacto ejecuta código al deserializarlo. | SHA-256 contra el manifiesto antes de cargar. No es una firma, y queda una ventana residual entre la verificación y la carga. | Firma de artefactos, permisos de solo lectura en el directorio de modelos y carga desde el mismo descriptor ya verificado. |
-| A7 | Secretos (`.env`) | Fuga de las credenciales de la base de datos, SMTP o Telegram, o de `SECRET_KEY`. | `.env` local, excluido del repositorio. | Gestor de secretos o permisos 600, y rotación tras cualquier fuga. |
+| A5 | Disponibilidad | Lotes enormes o muchas peticiones agotan la CPU o la base de datos. | **Resuelto en parte:** máximo de 10.000 flujos por lote, de tamaño y de peticiones por equipo, y acceso comprobado antes de leer envíos grandes. | Límite de conexiones abiertas a la vez. |
+| A6 | Artefactos del modelo (`joblib`) | Sustituir un artefacto ejecuta código al deserializarlo. | SHA-256 contra el manifiesto antes de cargar. No es una firma, y queda una ventana residual entre la verificación y la carga. LightGBM 4.6.0 tiene un fallo conocido con modelos manipulados (CVE-2026-92786), sin versión corregida al 22-12-2026; se activa al calcular contribuciones SHAP, que la plataforma no usa. | Firma de artefactos, permisos de solo lectura en el directorio de modelos y carga desde el mismo descriptor ya verificado. |
+| A7 | Secretos (`.env`) | Fuga de las credenciales de la base de datos, SMTP o Telegram, o de `SECRET_KEY`. | `.env` local, excluido del repositorio y legible solo por su dueño. | Gestor de secretos y rotación tras cualquier fuga. |
 | A8 | Base de datos | Acceso directo a los datos del hogar. | Solo local. | Usuario con privilegios mínimos, puerto 5432 sin exponer y copias cifradas. |
 | A9 | Datos personales | IP, MAC y hábitos de conexión del hogar. | **Resuelto en la v2:** borrado automático por plazos. | Informar a los habitantes. |
 | A10 | Fuentes externas (NVD, CISA y FIRST) | Respuestas manipuladas o caída del servicio. | Consulta por HTTPS. Solo salen la marca, el modelo y los identificadores de las fallas; el catálogo de CISA se descarga entero. | Validar el esquema de la respuesta y tolerar la caída sin perder el inventario. |

@@ -80,7 +80,7 @@ def db(engine):
 
 
 @pytest.fixture(autouse=True)
-def acceso_concedido(request):
+def acceso_concedido(request, monkeypatch):
     """Las pruebas de la API entran como la cuenta del hogar.
 
     Las de acceso (test_unit_acceso.py) llevan la marca `acceso_real` y pasan por
@@ -89,8 +89,10 @@ def acceso_concedido(request):
     if request.node.get_closest_marker("acceso_real"):
         yield
         return
-    from app.api.auth import exigir_acceso
+    from app.api import auth as api_auth
     from app.main import app
+    exigir_acceso = api_auth.exigir_acceso
+    monkeypatch.setattr(api_auth, "exigir_acceso", lambda *a: None)   # peticiones grandes
     app.dependency_overrides[exigir_acceso] = lambda: None
     yield
     app.dependency_overrides.pop(exigir_acceso, None)
