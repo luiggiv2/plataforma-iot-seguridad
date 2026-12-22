@@ -62,7 +62,19 @@ async function cargarHistorial(desdeElPrincipio = false) {
 }
 $('btnMasHistorial').addEventListener('click', () => cargarHistorial());
 
+// Dirección, código QR y certificado para el móvil
+async function cargarMovil() {
+    const c = await apiRequest('/api/casa').catch(() => null);
+    if (!c) return;
+    $('movilApagado').hidden = c.active;
+    $('movilEncendido').hidden = !c.active;
+    if (!c.active) return;
+    $('movilQr').src = c.qr;
+    $('movilEnlaces').innerHTML = c.links.map(l => `<code>${sanitize(l)}</code>`).join(' o ');
+    $('movilHuella').textContent = c.fingerprint;
+}
+
 apiRequest('/api/auth/status').then(estado => {
     mostrarSoloVer(estado.viewer_enabled);
-    if (estado.authenticated && !estado.read_only) cargarHistorial();
+    if (estado.authenticated && !estado.read_only) { cargarHistorial(); cargarMovil(); }
 }).catch(() => {});

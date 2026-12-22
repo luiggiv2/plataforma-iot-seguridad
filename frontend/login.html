@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="iconos/icono-192.png">
+    <link rel="apple-touch-icon" href="iconos/icono-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <title>Entrar - Plataforma de Detección IoT</title>
     <link href="lib/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="lib/fontawesome/css/fontawesome.min.css">
@@ -19,6 +22,11 @@
                     te la pediremos para ver el panel.
                 </p>
                 <form id="formulario" hidden>
+                    <div class="mb-3" id="grupoCodigo" hidden>
+                        <label class="form-label" for="codigo">Código de la instalación</label>
+                        <input class="form-control" id="codigo" inputmode="numeric" maxlength="20" autocomplete="off">
+                        <div class="form-text">Son 8 números. Están en la ventana donde se inició la plataforma.</div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label" for="contrasena">Contraseña</label>
                         <input type="password" class="form-control" id="contrasena" required maxlength="200" autofocus>
@@ -43,6 +51,6 @@
         </p>
     </main>
     <script src="js/config.js?v=12"></script>
-    <script src="js/login.js?v=3"></script>
+    <script src="js/login.js?v=4"></script>
 </body>
 </html>

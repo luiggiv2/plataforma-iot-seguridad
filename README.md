@@ -51,6 +51,25 @@ El recomendador es una regla y no el DQN por una razón documentada. En la valid
 
 ## Instalación
 
+### Con Docker (la más sencilla)
+
+Solo necesita Docker. Incluye la base de datos y no hay que escribir ninguna contraseña de configuración:
+
+```bash
+git clone https://github.com/luiggiv2/plataforma-iot-seguridad.git
+cd plataforma-iot-seguridad
+./instalar.sh
+```
+
+Al terminar muestra las direcciones para abrirla en ese equipo y en el móvil, y un código de 8 números para elegir la contraseña la primera vez. El mismo comando sirve para actualizarla o si cambia la IP del equipo; los datos se conservan.
+
+- Contraseña olvidada: `docker compose exec plataforma python cuenta.py restablecer`.
+- Clave de captura: `docker compose exec plataforma python cuenta.py clave-captura` y después `export IOT_CLAVE_CAPTURA=$(docker compose exec -T plataforma cat /datos/.clave_sensor)`. Los programas que escuchan la red se ejecutan fuera de Docker.
+- Si el móvil no conecta en un Mac: Ajustes del Sistema → Red → Firewall → Opciones, y permitir Docker. Una VPN activa en el equipo o en el móvil también puede impedirlo.
+- **`docker compose down -v` borra todos los datos.** Para pararla: `docker compose stop`.
+
+### Sin Docker
+
 ```bash
 git clone https://github.com/luiggiv2/plataforma-iot-seguridad.git
 cd plataforma-iot-seguridad/backend
@@ -74,14 +93,21 @@ psql -d iot_security -f ../base_de_datos/esquema_iot_security.sql
 
 ```bash
 cd backend && source .venv/bin/activate
-python run_server.py --port 8000   # escucha solo en 127.0.0.1 (valor por defecto)
+python run_server.py          # solo en este equipo
+python run_server.py --casa   # también desde el móvil, con HTTPS
 ```
 
 - Documentación interactiva de la API: <http://127.0.0.1:8000/docs>
 - Estado: `curl http://127.0.0.1:8000/api/ready`. Si todo está bien responde `"status": "ready"`, con la base de datos, los modelos y el recomendador disponibles.
-- Panel web: <http://127.0.0.1:8000>. Lo sirve el propio backend. La primera vez pide elegir la contraseña del hogar, y solo se puede hacer en el equipo donde está instalado.
+- Panel web: <http://127.0.0.1:8000>. Lo sirve el propio backend. La primera vez pide elegir la contraseña del hogar, desde otro equipo hace falta además el código que aparece en la ventana del servidor.
 
 Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de cargarlos. Si alguno no coincide con `backend/app/ml/artifacts_manifest.json` o con la configuración operativa, no carga ninguno.
+
+### Desde el móvil
+
+Con `--casa` (o con Docker), «Cuenta» → «Abrir desde el móvil» muestra un código QR y los pasos. El resto de la casa entra solo por HTTPS, en el puerto 8443; la conexión sin cifrar, en el 8000, sigue limitada al propio equipo.
+
+El certificado lo crea la propia instalación. Para que el móvil no avise, se instala una vez el de la casa, que solo vale para direcciones privadas y nombres `.local`. **No abras estos puertos a internet en el router.**
 
 ### Acceso
 
@@ -244,11 +270,13 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 547 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 560 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
 | Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |
 | Reconocimiento con `simular.py`, servidor real, NVD y Chrome | Los 4 aparatos identificados, con sus fallas asociadas en 35-70 s (según la respuesta de NVD) |
+| HTTPS (`--casa`) desde la dirección de red del equipo, con vista de móvil en Chrome | Correcto; sin cifrar no se puede entrar por la red. No se probó con un móvil real |
+| Instalación con Docker en Mac (`instalar.sh`), reinstalación y reinicio | Correcta desde el propio equipo; se conservan los datos |
 | Emisor en vivo con la API detenida a mitad del envío | 240 de 240 flujos registrados, sin duplicados |
 
 No se repitieron las reproducciones de GothAM ni las medidas de latencia.

@@ -1,9 +1,12 @@
 """Límites de las peticiones y cabeceras de seguridad."""
+import ipaddress
 import json
 import threading
 import time
+from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import PlainTextResponse
 
 MB = 1024 * 1024
 CUERPO_MAX = 1 * MB
@@ -21,6 +24,7 @@ CSP = "; ".join([
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",
+    "manifest-src 'self'",
     "form-action 'self'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
@@ -55,6 +59,32 @@ class Cupo:
             pasa = quedan >= 1
             self._cubos[cliente] = (quedan - 1 if pasa else quedan, ahora)
         return 0 if pasa else max(1, int((1 - quedan) / ritmo + 0.999))
+
+
+class NombrePermitido:
+    """Solo atiende con los nombres previstos o con una dirección IP.
+
+    Evita el «DNS rebinding»: una web ajena que hace que su dominio apunte a este
+    equipo. Una IP no se puede usar para eso, porque no es un nombre que se redirija.
+    """
+
+    def __init__(self, app, nombres: list[str]):
+        self.app, self.nombres = app, {n.lower() for n in nombres}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            nombre = (urlsplit("//" + Headers(scope=scope).get("host", "")).hostname or "").lower()
+            if nombre not in self.nombres and not self._es_ip(nombre):
+                return await PlainTextResponse("Invalid host header", status_code=400)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _es_ip(nombre: str) -> bool:
+        try:
+            ipaddress.ip_address(nombre)
+            return True
+        except ValueError:
+            return False
 
 
 class Proteccion:

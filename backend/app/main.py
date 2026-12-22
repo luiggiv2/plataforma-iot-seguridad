@@ -12,7 +12,6 @@ Esta es la aplicación principal que integra todos los módulos:
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
@@ -22,9 +21,11 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import settings
-from app.database import migrar
+from app.database import SessionLocal, migrar
+from app.services import auth_service
 from app.api import auth, history, dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
-from app.utils.proteccion import Proteccion
+from app.api import casa as api_casa
+from app.utils.proteccion import NombrePermitido, Proteccion
 from app.utils.error_handling import log_internal_error, new_error_id, public_detail
 
 # Configurar logging
@@ -51,6 +52,10 @@ async def lifespan(app: FastAPI):
     try:
         migrar()
         logger.info("✅ Base de datos al día")
+        with SessionLocal() as db:
+            if auth_service.cuenta(db) is None:
+                c = auth_service.codigo_inicial()
+                logger.info("🔑 Código para elegir la contraseña desde otro equipo: %s %s", c[:4], c[4:])
     except Exception as e:
         logger.error(f"❌ Error preparando la base de datos: {str(e)}")
 
@@ -166,9 +171,8 @@ app.add_middleware(
 # Solo se atiende con los nombres previstos: evita que una web ajena llegue a la
 # plataforma haciendo que su dominio apunte a este equipo (DNS rebinding).
 app.add_middleware(
-    TrustedHostMiddleware,
-    allowed_hosts=[h.strip() for h in settings.allowed_hosts.split(",") if h.strip()],
-    www_redirect=False,
+    NombrePermitido,
+    nombres=[h.strip() for h in settings.allowed_hosts.split(",") if h.strip()],
 )
 
 
@@ -232,6 +236,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 PROTEGIDO = [Depends(auth.exigir_acceso)]
 app.include_router(auth.router)
 app.include_router(history.router)
+app.include_router(api_casa.router)
 app.include_router(dashboard.router, dependencies=PROTEGIDO)
 app.include_router(devices.router, dependencies=PROTEGIDO)
 app.include_router(alerts.router, dependencies=PROTEGIDO)
@@ -246,12 +251,18 @@ app.include_router(evaluation.router, dependencies=PROTEGIDO)
 PANEL = Path(__file__).resolve().parents[2] / "frontend"
 app.mount("/css", StaticFiles(directory=PANEL / "css"), name="css")
 app.mount("/lib", StaticFiles(directory=PANEL / "lib"), name="lib")
+app.mount("/iconos", StaticFiles(directory=PANEL / "iconos"), name="iconos")
 app.mount("/js", StaticFiles(directory=PANEL / "js"), name="js")
 
 
 @app.get("/", include_in_schema=False)
 def inicio():
     return RedirectResponse("/index.html")
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifiesto():
+    return FileResponse(PANEL / "manifest.webmanifest", media_type="application/manifest+json")
 
 
 @app.get("/docs", include_in_schema=False)

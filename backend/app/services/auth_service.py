@@ -15,13 +15,12 @@ from typing import Optional
 import jwt
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.config import DATOS, settings
 from app.models.account import HOGAR, SOLO_VER, Account
 from app.models.api_key import APIKey
 
-BACKEND = Path(__file__).resolve().parents[2]
-ARCHIVO_CLAVE_SENSOR = BACKEND / ".clave_sensor"
-ARCHIVO_CLAVE_SESION = BACKEND / ".clave_sesion"
+ARCHIVO_CLAVE_SENSOR = DATOS / ".clave_sensor"
+ARCHIVO_CLAVE_SESION = DATOS / ".clave_sesion"
 CONTRASENA_MIN, CONTRASENA_MAX = 10, 200
 
 
@@ -199,3 +198,22 @@ def validar_clave_sensor(db: Session, clave: str) -> Optional[APIKey]:
     if k.last_used_at is None or datetime.utcnow() - k.last_used_at > timedelta(minutes=1):
         k.last_used_at = datetime.utcnow()
     return k
+
+
+# ── Primera contraseña desde otro equipo ─────────────────────────────────────
+
+_codigo: Optional[str] = None
+
+
+def codigo_inicial() -> str:
+    """Se muestra en la ventana de la plataforma mientras no haya contraseña: prueba que
+    quien la elige tiene acceso a la instalación. Cambia en cada arranque."""
+    global _codigo
+    if _codigo is None:
+        _codigo = f"{secrets.randbelow(10**8):08d}"
+    return _codigo
+
+
+def codigo_valido(codigo: str) -> bool:
+    limpio = "".join(c for c in codigo if c.isdigit())
+    return hmac.compare_digest(limpio, codigo_inicial())

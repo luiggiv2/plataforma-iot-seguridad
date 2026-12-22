@@ -1,0 +1,60 @@
+# Instalación completa: ./instalar.sh (o docker compose up -d --build)
+name: plataforma-iot
+
+services:
+  # Crea la contraseña de la base la primera vez. Nadie tiene que escribirla.
+  secreto:
+    image: postgres:15-alpine
+    network_mode: none
+    volumes: [secreto:/secreto]
+    entrypoint: ["sh", "-c", "[ -s /secreto/base ] || (head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /secreto/nueva && mv /secreto/nueva /secreto/base); chmod 444 /secreto/base"]
+
+  base:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    depends_on:
+      secreto: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_USER: plataforma
+      POSTGRES_DB: plataforma
+      POSTGRES_PASSWORD_FILE: /secreto/base
+    volumes:
+      - base:/var/lib/postgresql/data
+      - secreto:/secreto:ro
+    networks: [interna]      # sin puerto hacia fuera
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "plataforma"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  plataforma:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      base: { condition: service_healthy }
+    environment:
+      IOT_CLAVE_BASE: /secreto/base
+      CASA_DIRECCIONES: ${CASA_DIRECCIONES:-}
+      CASA_NOMBRE: ${CASA_NOMBRE:-plataforma-iot}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+    ports:
+      - "127.0.0.1:${PUERTO_LOCAL:-8000}:8000"   # solo este equipo
+      - "8443:8443"                              # la casa, con HTTPS
+    volumes:
+      - datos:/datos
+      - secreto:/secreto:ro
+    networks: [interna, salida]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  interna: { internal: true }
+  salida: {}
+
+volumes:
+  base:
+  datos:
+  secreto:

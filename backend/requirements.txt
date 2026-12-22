@@ -9,6 +9,10 @@ pydantic-settings==2.16.4
 python-dotenv==1.2.4
 pyjwt==2.15.1
 
+# HTTPS en casa: certificado propio y código QR para el móvil
+cryptography==51.0.1
+segno==1.6.6
+
 # Base de datos
 sqlalchemy==2.0.59
 alembic==1.20.1

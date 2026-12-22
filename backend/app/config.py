@@ -1,9 +1,19 @@
 """
 Configuración global de la aplicación IoT Security Platform
 """
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 from pathlib import Path
+
+
+# En Docker la contraseña de la base está en un archivo, no en la configuración.
+if _clave_base := os.environ.get("IOT_CLAVE_BASE"):
+    os.environ.setdefault("DATABASE_URL", "postgresql://plataforma:"
+                          f"{Path(_clave_base).read_text().strip()}@base:5432/plataforma")
+
+# Claves y certificados de esta instalación. En Docker, un volumen que se conserva.
+DATOS = Path(os.environ.get("IOT_DATOS") or Path(__file__).resolve().parents[1])
 
 
 class Settings(BaseSettings):

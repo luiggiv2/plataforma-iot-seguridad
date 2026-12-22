@@ -107,7 +107,7 @@ def _desde_este_equipo(request: Request) -> bool:
         return False
 
 
-def _verificar(request: Request, db: Session, comprobar):
+def _verificar(request: Request, db: Session, comprobar, mensaje: str = "Contraseña incorrecta"):
     """Ejecuta `comprobar()` con freno a los intentos fallidos."""
     origen = request.client.host if request.client else "?"
     espera = auth.freno.espera(origen)
@@ -122,7 +122,7 @@ def _verificar(request: Request, db: Session, comprobar):
             quien_es(db, "desconocida", _origen(request))
             anotar(db, "entrada_frenada", f"{fallos} intentos fallidos de entrar: se pausó la entrada")
             db.commit()   # el error de abajo desharía la anotación
-        raise HTTPException(403, "Contraseña incorrecta")
+        raise HTTPException(403, mensaje)
     auth.freno.acierto(origen)
     return ok
 
@@ -138,6 +138,10 @@ class Nueva(BaseModel):
     password: str = Field(min_length=auth.CONTRASENA_MIN, max_length=auth.CONTRASENA_MAX)
 
 
+class Primera(Nueva):
+    code: str = Field("", max_length=20)
+
+
 class Cambio(Nueva):
     current: str = Field(max_length=auth.CONTRASENA_MAX)
 
@@ -146,6 +150,8 @@ class Cambio(Nueva):
 def estado(request: Request, db: Session = Depends(get_db)) -> dict:
     sesion = _sesion(request, db)
     datos = {"configured": auth.cuenta(db) is not None, "authenticated": sesion is not None}
+    if not datos["configured"]:
+        datos["needs_code"] = not _desde_este_equipo(request)
     if sesion:
         datos["read_only"] = sesion[0].kind == SOLO_VER
         if sesion[0].kind == HOGAR:
@@ -154,14 +160,14 @@ def estado(request: Request, db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("/setup", status_code=201)
-def primera_contrasena(datos: Nueva, request: Request, response: Response,
+def primera_contrasena(datos: Primera, request: Request, response: Response,
                        db: Session = Depends(get_db)) -> dict:
-    """Crea la cuenta del hogar. Una sola vez y desde el equipo de la plataforma."""
+    """Crea la cuenta del hogar, una sola vez. Desde otro equipo pide el código de la instalación."""
     _mismo_origen(request)
-    if not _desde_este_equipo(request):
-        raise HTTPException(403, "La primera contraseña se elige en el equipo donde está la plataforma")
     if auth.cuenta(db) is not None:
         raise HTTPException(409, "La contraseña ya está creada")
+    if not _desde_este_equipo(request):
+        _verificar(request, db, lambda: auth.codigo_valido(datos.code), "El código no es correcto")
     try:
         c = auth.guardar_contrasena(db, HOGAR, datos.password)
     except IntegrityError:

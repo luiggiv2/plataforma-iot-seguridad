@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="iconos/icono-192.png">
+    <link rel="apple-touch-icon" href="iconos/icono-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <title>Cuenta - Plataforma de Detección IoT</title>
     <link href="lib/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="lib/fontawesome/css/fontawesome.min.css">
@@ -93,6 +96,30 @@
             </div>
         </div>
 
+        <div class="card mb-4 cambia-datos" id="tarjetaMovil">
+            <div class="card-body">
+                <h2 class="h5">Abrir desde el móvil</h2>
+                <p class="text-muted small mb-0" id="movilApagado" hidden>
+                    Ahora la plataforma solo se puede abrir en este equipo. Para usarla desde otros aparatos de la casa,
+                    ciérrala y vuelve a iniciarla con <code>python run_server.py --casa</code>.
+                </p>
+                <div id="movilEncendido" hidden>
+                    <div class="text-center my-3"><img id="movilQr" alt="Código QR con la dirección de la plataforma" style="max-width: 220px; width: 100%;"></div>
+                    <ol class="small">
+                        <li class="mb-2">Conecta el móvil al wifi de casa y apunta la cámara al código. También puedes escribir <span id="movilEnlaces"></span></li>
+                        <li class="mb-2">La primera vez, el móvil avisará de que no conoce esta página. Para que no vuelva a hacerlo,
+                            <a href="casa.crt" download>descarga el certificado</a> en este equipo y pásalo al móvil
+                            (por AirDrop, cable o correo).</li>
+                        <li class="mb-2"><strong>iPhone:</strong> ábrelo y ve a Ajustes → Perfil descargado → Instalar. Después, Ajustes → General →
+                            Información → Ajustes de certificados, y actívalo.<br>
+                            <strong>Android:</strong> Ajustes → busca «certificado de CA» → Instalar.</li>
+                        <li>Comprueba que su huella SHA-256 empieza por <code id="movilHuella"></code>. Si no coincide, no lo instales.</li>
+                    </ol>
+                    <p class="text-muted small mb-0">Este certificado solo sirve dentro de tu casa. Funciona mientras el móvil esté en tu wifi.</p>
+                </div>
+            </div>
+        </div>
+
         <div class="card mb-4">
             <div class="card-body">
                 <h2 class="h5">Sesión</h2>
@@ -112,6 +139,6 @@
 
     <script src="lib/bootstrap/bootstrap.bundle.min.js"></script>
     <script src="js/config.js?v=12"></script>
-    <script src="js/cuenta.js?v=2"></script>
+    <script src="js/cuenta.js?v=3"></script>
 </body>
 </html>
