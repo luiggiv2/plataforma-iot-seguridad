@@ -113,6 +113,7 @@ Con el entorno de [Instalación](#instalación), sin PostgreSQL ni servidor (bas
 ```bash
 cd backend
 cp -n .env.example .env
+pip install -r requirements-dev.txt
 pytest tests --ignore=tests/manual_tests.py --ignore=tests/test_integration.py
 ```
 
@@ -197,6 +198,20 @@ El nivel 2 obtiene un F1-macro medio de 0,532 en la prueba.
 | Integración con servidor real y PostgreSQL (`tests/test_integration.py`) | 21 aprobadas, 1 omitida |
 | Reproducción de 4 capturas de GothAM con el emisor (276.709 flujos, 531 lotes) | 531 lotes con HTTP 200. Latencia de la API por lote: mediana 25 ms, p95 0,64 s, máximo 0,96 s (lotes de 10.000 flujos). Unos 136 ms por cada 1.000 flujos. |
 | Latencia estimada de captura a alerta, por simulación sobre las 16 capturas de GothAM con las reglas de cierre del extractor, el volcado de 5 s, la ventana de 30 s y el tiempo de API medido | Hubo alerta en 7 de las 9 capturas de ataque, con mediana de 30 s (hasta 60 s según la fase de la ventana). Los flujos que cierran por inactividad (UDP, escaneos, C&C) suman 120 s. No hubo alerta en la fuerza bruta MQTT (Metasploit) ni en la inundación UDP de Mirai: el detector marcó el 0,06 % y el 0,5 % de sus flujos, y ningún lote pasó del 9 %. En 4,65 h de tráfico benigno del laboratorio hubo 1 alerta falsa. |
+
+### Repetición con la rama v2 (22-12-2026)
+
+La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaron las dependencias (no las de los modelos) y se repitió:
+
+| Prueba | Resultado |
+|---|---|
+| Backend sin servidor | 438 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
+| Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
+| Panel | 6 aprobadas |
+| Emisor en vivo con la API detenida a mitad del envío | 240 de 240 flujos registrados, sin duplicados |
+
+No se repitieron las reproducciones de GothAM ni las medidas de latencia.
 
 Las pruebas se ejecutan así:
 

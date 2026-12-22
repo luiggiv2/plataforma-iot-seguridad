@@ -1,6 +1,6 @@
 # Pruebas
 
-Instalar antes el entorno con `pip install -r requirements.lock.txt` (desde `backend/`).
+Instalar antes el entorno con `pip install -r requirements-dev.txt` (desde `backend/`).
 
 ## Pruebas unitarias
 
@@ -15,6 +15,14 @@ pytest tests --ignore=tests/manual_tests.py --ignore=tests/test_integration.py
 Las 3 pruebas que usan capturas del laboratorio simulado GothAM se omiten, porque esos datos no están en el repositorio.
 
 `test_unit_predictor_v4.py` comprueba que el backend toma las mismas decisiones que la ruta de entrenamiento sobre 1.063 flujos de referencia (`fixtures/equivalencia_v4c.parquet`, sin direcciones IP).
+
+## Pruebas del panel
+
+Comprueban que los datos de la API se muestran como texto y nunca como HTML. Solo necesitan Node 22:
+
+```bash
+node --test 'frontend/tests/*.test.js'
+```
 
 ## Pruebas de integración
 
