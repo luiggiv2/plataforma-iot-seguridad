@@ -4,6 +4,7 @@ Configuración de base de datos PostgreSQL con SQLAlchemy
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from sqlalchemy.pool import QueuePool
+from pathlib import Path
 from typing import Generator
 import logging
 
@@ -95,17 +96,38 @@ def get_db() -> Generator[Session, None, None]:
 # ═══════════════════════════════════════════════════════════════
 
 def init_db() -> None:
-    """
-    Inicializar base de datos creando todas las tablas.
-    NOTA: En producción, usar Alembic para migraciones.
-    """
+    """Crear o actualizar las tablas."""
     try:
-        Base.metadata.create_all(bind=engine)
-        ensure_enum_values()
+        migrar()
         logger.info("✓ Database tables created successfully")
     except Exception as e:
         logger.error(f"✗ Error creating database tables: {e}")
         raise
+
+
+def migrar() -> None:
+    """Lleva la base a la última versión del esquema (Alembic).
+
+    Una base creada antes de que hubiera migraciones ya tiene las tablas de la
+    revisión 0001: se completa lo que falte y se marca como tal, sin tocar datos.
+    """
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import inspect
+    import app.models  # noqa: F401
+
+    cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    tablas = set(inspect(engine).get_table_names())
+    if "devices" in tablas and "alembic_version" not in tablas:
+        base = [t for t in Base.metadata.sorted_tables if t.name not in TABLAS_POSTERIORES]
+        Base.metadata.create_all(bind=engine, tables=base)
+        ensure_enum_values()
+        command.stamp(cfg, "0001")
+    command.upgrade(cfg, "head")
+
+
+# Tablas que crean las migraciones posteriores a la 0001
+TABLAS_POSTERIORES = {"accounts"}
 
 
 def ensure_enum_values() -> None:
@@ -113,7 +135,7 @@ def ensure_enum_values() -> None:
 
     create_all() crea los tipos solo cuando la tabla no existe; en una base ya
     creada, un valor nuevo del enum (p. ej. NotificationStatus.NOT_SENT) no
-    llega. Alembic no está configurado, así que se añade aquí, de forma
+    llega. Solo hace falta para las bases anteriores a las migraciones; es
     idempotente. En SQLite no hace falta (los enum son texto).
     """
     if engine.dialect.name != "postgresql":

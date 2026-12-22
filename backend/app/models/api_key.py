@@ -20,7 +20,7 @@ class APIKey(Base):
     # Identificación
     id = Column(Integer, primary_key=True, index=True)
     
-    # Clave y nombre
+    # Huella SHA-256 de la clave (nunca la clave) y nombre
     key = Column(String(64), unique=True, nullable=False, index=True)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
@@ -55,7 +55,7 @@ class APIKey(Base):
     def __repr__(self):
         return f"<APIKey(id={self.id}, name={self.name}, owner={self.owner}, active={self.is_active})>"
     
-    def to_dict(self, include_key=False):
+    def to_dict(self):
         """Convierte la API key a diccionario"""
         data = {
             "id": self.id,
@@ -75,10 +75,6 @@ class APIKey(Base):
             "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,
             "allowed_ips": self.allowed_ips
         }
-        
-        # Solo incluir la clave si se solicita explícitamente (por seguridad)
-        if include_key:
-            data["key"] = self.key
         
         return data
     

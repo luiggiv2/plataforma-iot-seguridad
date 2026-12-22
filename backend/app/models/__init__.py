@@ -11,6 +11,7 @@ from app.models.security_event import SecurityEvent
 from app.models.notification import Notification
 from app.models.webhook import Webhook
 from app.models.api_key import APIKey
+from app.models.account import Account
 from app.models.classification_review import ClassificationReview
 
 __all__ = [
@@ -24,5 +25,6 @@ __all__ = [
     "Notification",
     "Webhook",
     "APIKey",
+    "Account",
     "ClassificationReview",
 ]
