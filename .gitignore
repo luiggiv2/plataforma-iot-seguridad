@@ -22,6 +22,10 @@ logs/
 captures/
 Datasets_IoT/cache_v4/
 Datasets_IoT/data/
+Datasets_IoT/output_v4/*
+!Datasets_IoT/output_v4/runs/
+Datasets_IoT/output_v4/runs/*
+!Datasets_IoT/output_v4/runs/final_v4c_20261130/
 
 # Sistema y editores
 .DS_Store

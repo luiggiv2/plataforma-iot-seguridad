@@ -1,0 +1,15 @@
+# Entorno de entrenamiento (Python 3.13), distinto del entorno del backend.
+# scikit-learn 1.7.2: la misma versión con la que el backend carga los .joblib.
+numpy==2.3.5
+pandas==2.3.3
+pyarrow==21.0.0
+scikit-learn==1.7.2
+lightgbm==4.6.0
+dpkt==1.9.8
+joblib==1.5.2
+scipy==1.16.3
+psutil==7.0.0
+pytest==8.4.2
+matplotlib==3.10.6
+duckdb==1.5.6
+openpyxl==3.1.5

@@ -2,7 +2,9 @@
 
 Plataforma de detección de tráfico malicioso y vulnerabilidades en redes IoT domésticas. Extrae flujos de red de una captura, los clasifica con aprendizaje automático en dos niveles, genera alertas y recomienda qué hacer con cada dispositivo. Un panel web muestra los resultados.
 
-Este repositorio incluye el código completo, los modelos ya entrenados (v4-c, corrida `final_v4c_20261130`) y las instrucciones para reproducir el trabajo.
+**Autores:** Luiggi Valencia y Camilo Avilán · **Licencia:** [MIT](LICENSE)
+
+Este repositorio incluye el código completo (plataforma, extractor y entrenamiento), los modelos ya entrenados (v4-c, corrida `final_v4c_20261130`) y las instrucciones para reproducir el trabajo.
 
 > **Prototipo de uso local.** La API no tiene autenticación ni TLS. No debe exponerse en una red: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
 
@@ -15,6 +17,7 @@ Este repositorio incluye el código completo, los modelos ya entrenados (v4-c, c
 | `backend/` | API REST (FastAPI + SQLAlchemy): detección de dos niveles, alertas, notificaciones, recomendaciones, vulnerabilidades (NVD) e inventario de dispositivos. Incluye las pruebas automáticas y `SEGURIDAD.md`. |
 | `frontend/` | Panel web (HTML + JavaScript + Bootstrap). |
 | `Datasets_IoT/extractor_v4/` | Extractor de flujos (contrato `cicflow_base_v3`), de PCAP o de captura en vivo. Es el mismo que generó los datos de entrenamiento. |
+| `Datasets_IoT/training_v4/` | Etiquetado, partición, muestreo y entrenamiento de los modelos. Tiene su propio [README](Datasets_IoT/training_v4/README.md). |
 | `Datasets_IoT/output_v4/runs/final_v4c_20261130/` | Los 10 artefactos que carga la plataforma (27 MB): modelos, calibradores, medianas de imputación, umbrales, clases, contrato y configuración operativa. |
 | `gotham_integration/` | `enviar_flujos_v4.py`, que envía flujos a la plataforma, y `gotham_capture.sh`, que captura con tcpdump. |
 | `base_de_datos/` | Esquema de PostgreSQL (11 tablas, sin datos). |
@@ -131,7 +134,7 @@ La extracción debe hacerse con los parámetros por defecto. Los modelos se entr
 
 ### Nivel 3. Repetir el entrenamiento
 
-El código de etiquetado y entrenamiento no está en este repositorio. Esta sección describe el proceso y sus parámetros para poder repetirlo.
+El código está en `Datasets_IoT/training_v4/`, y los comandos, paso a paso, en su [README](Datasets_IoT/training_v4/README.md). Aquí se resume el proceso.
 
 **1. Descargar los conjuntos públicos**, de sus páginas oficiales y respetando sus condiciones de uso.
 
@@ -151,7 +154,7 @@ El código de etiquetado y entrenamiento no está en este repositorio. Esta secc
 
 **4. Preparar las características.** Son 76: las 68 del extractor que figuran en `contract.json` y 8 derivadas, cuyas fórmulas están en `backend/app/services/feature_contract_v4.py`. No se usan direcciones IP ni puertos.
 
-**5. Partir por grupos, 70/15/15.** Cada grupo va entero a una sola partición (semilla 20261115), para que no haya flujos de una misma captura a ambos lados.
+**5. Partir por grupos, 70/15/15.** Cada grupo va entero a una sola partición (semilla 20261129), para que no haya flujos de una misma captura a ambos lados.
 
 | Conjunto | Un grupo es |
 |---|---|
@@ -209,6 +212,10 @@ IOT_TEST_BASE_URL=http://127.0.0.1:8000 pytest tests/test_integration.py
 - **Uso local.** La API no exige autenticación (el JWT está declarado pero no se aplica), no hay roles y no usa TLS. Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que habría que cumplir antes de exponerla en red; todo eso queda como trabajo futuro.
 - **No se ejecutan acciones sobre la red.** La plataforma solo recomienda, con la regla del umbral. Las rutas `/api/devices/{id}/block|unblock`, que solo marcaban el inventario, responden 403 (`DEVICE_BLOCK_ENDPOINTS_ENABLED=false`). El bloqueo con aprobación humana queda como trabajo futuro.
 - **Vulnerabilidades.** La correlación con CVE indica si la aplicabilidad está comprobada (fabricante, modelo y versión de software dentro del rango afectado) o es solo una posible coincidencia. En el segundo caso el panel dice "Posible vulnerabilidad" y "Dispositivos posiblemente afectados". No se comprueba el hardware. El puntaje CVSS se presenta como gravedad general de la falla, no como riesgo en el hogar.
+
+## Licencia
+
+El código y los modelos se publican con la [licencia MIT](LICENSE). Los conjuntos de datos no se incluyen y conservan las condiciones de sus autores.
 
 ## Datos y referencias
 
