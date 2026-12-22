@@ -1,0 +1,91 @@
+{
+  "manifest_schema": "iot_ml_artifacts/v2",
+  "generation": "v4c",
+  "run_id": "final_v4c_20261130",
+  "feature_contract": "cicflow_v4b (entrada: cicflow_base_v3 del extractor v4)",
+  "root_hint": "Datasets_IoT/output_v4/runs/final_v4c_20261130",
+  "artifact_count": 10,
+  "note": "SHA-256 esperados de los artefactos que carga PredictorV4. Los de l1_rf, l1_lgb, l2_family_lgb, calibrators y thresholds coinciden con configuracion_operativa.json. Detecta corrupcion o sustitucion respecto de esta referencia; NO es una firma digital y NO protege frente a un actor local capaz de modificar tambien este manifiesto y el codigo.",
+  "artifacts": [
+    {
+      "level": "l1",
+      "kind": "models",
+      "name": "random_forest",
+      "relative_path": "models/l1_rf.joblib",
+      "sha256": "1c07c71183132f8c197ce0464550c232a6d73bdb5c1ac8e65f411cc7ba3dd023",
+      "size_bytes": 16752758
+    },
+    {
+      "level": "l1",
+      "kind": "models",
+      "name": "lightgbm",
+      "relative_path": "models/l1_lgb.txt",
+      "sha256": "f32b05e2582c22678989740b0a8f8a389fcf2d9d2477fe6eb8edc25658b86aab",
+      "size_bytes": 2645174
+    },
+    {
+      "level": "l1",
+      "kind": "models",
+      "name": "isolation_forest",
+      "relative_path": "models/l1_iforest.joblib",
+      "sha256": "aadda527d6b9a4300395a02f4e29ba40048597101c9267aeea41dc7f15e317d6",
+      "size_bytes": 1527974
+    },
+    {
+      "level": "l2",
+      "kind": "models",
+      "name": "lightgbm_familia",
+      "relative_path": "models/l2_family_lgb.txt",
+      "sha256": "d704f2a1de967b70e326c0b2d40ca323488f4ee8ec9e30219cdfb005d9fdc084",
+      "size_bytes": 6320919
+    },
+    {
+      "level": "l2",
+      "kind": "calibracion",
+      "name": "isotonica_por_clase",
+      "relative_path": "models/calibrators.joblib",
+      "sha256": "3d63b9a1112089bff3c003f1e0f5c1dbf698151f121286627c01affb024e5680",
+      "size_bytes": 10433
+    },
+    {
+      "level": "l1",
+      "kind": "preprocesador",
+      "name": "medianas_train",
+      "relative_path": "models/preprocessor.json",
+      "sha256": "2ee69053ebf981c97f74aab0a8ab4fa4854a72f5176c41794c81c760c1578827",
+      "size_bytes": 3737
+    },
+    {
+      "level": "decision",
+      "kind": "umbrales",
+      "name": "thresholds",
+      "relative_path": "thresholds.json",
+      "sha256": "5583ee9e10e3aaa225c75097203cb2b36f55df69ac1b8d8bc750eefb7c1dd7e8",
+      "size_bytes": 957
+    },
+    {
+      "level": "decision",
+      "kind": "clases",
+      "name": "classes",
+      "relative_path": "classes.json",
+      "sha256": "9086d9ce226a1528fcce27a25e9457dc4d10fbb3aaa63437758b943ea978830e",
+      "size_bytes": 415
+    },
+    {
+      "level": "contrato",
+      "kind": "caracteristicas",
+      "name": "cicflow_v4b",
+      "relative_path": "contract.json",
+      "sha256": "afab0e808fbec02bfa237ef9c721c4b510599b3134f1c439afcf6061810decaf",
+      "size_bytes": 7728
+    },
+    {
+      "level": "decision",
+      "kind": "configuracion",
+      "name": "operativa",
+      "relative_path": "configuracion_operativa.json",
+      "sha256": "da553fefe4e3bfdb48452646d10b8ede8128f77c5d52ade816d9a47d33a1c189",
+      "size_bytes": 3237
+    }
+  ]
+}

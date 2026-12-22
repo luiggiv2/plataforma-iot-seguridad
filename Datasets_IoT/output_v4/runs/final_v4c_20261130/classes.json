@@ -1,0 +1,26 @@
+{
+ "l1": [
+  "Benign",
+  "Malicious"
+ ],
+ "l2_family": [
+  "DoS_DDoS",
+  "Reconnaissance",
+  "BruteForce",
+  "Exploit_Injection",
+  "Spoofing_MITM",
+  "Malware_C2",
+  "Fuzzing"
+ ],
+ "l2_fine": [
+  "BruteForce/otros",
+  "DoS_DDoS/otros",
+  "Exploit_Injection/otros",
+  "Fuzzing/otros",
+  "Malware_C2/Backdoor",
+  "Malware_C2/otros",
+  "Reconnaissance/PortScan",
+  "Reconnaissance/otros",
+  "Spoofing_MITM/otros"
+ ]
+}

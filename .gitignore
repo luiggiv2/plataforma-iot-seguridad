@@ -1,0 +1,29 @@
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Registros, capturas y datos
+logs/
+*.log
+*.pcap
+*.pcapng
+captures/
+Datasets_IoT/cache_v4/
+Datasets_IoT/data/
+
+# Sistema y editores
+.DS_Store
+.idea/
+.vscode/

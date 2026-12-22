@@ -1,0 +1,17 @@
+{
+  "fuente": "Datasets_IoT/output_v4/runs/final_v4c_20261130/evaluacion_final/resultados.md (apertura única del test, 2026-12-01)",
+  "agregado": "domain-macro por vector (media de CIC-UNSW-NB15, CICIoT2023 e IoT-23); IC 95 % por bootstrap de grupos",
+  "advertencia": "Métricas del test de los conjuntos públicos. En redes no vistas el detector generaliza mal: Edge-IIoTset FPR 0,99 y CIC-ToN-IoT FPR 0,56 (ver tesis, capítulo de resultados).",
+  "level1_binary": {
+    "regla_or": {"f1_macro": 0.771, "f1_macro_ic95": [0.639, 0.834], "fpr": 0.0195, "fnr": 0.0293},
+    "lightgbm": {"f1_macro": 0.774, "fpr": 0.0354, "fnr": 0.0235, "nota": "solo, con umbral calibrado de validación (secundaria)"},
+    "random_forest": {"f1_macro": 0.545, "fpr": 0.0327, "fnr": 0.2766, "nota": "solo, con umbral calibrado de validación (secundaria)"}
+  },
+  "level2_detailed": {
+    "lightgbm_familia": {"f1_macro": 0.532, "f1_macro_ic95": [0.499, 0.624], "rechazo": 0.048, "nota": "sobre los flujos maliciosos verdaderos"}
+  },
+  "externa": {
+    "Edge-IIoTset": {"f1_macro": 0.113, "fpr": 0.9901, "fnr": 0.2914},
+    "CIC-ToN-IoT_corregidas": {"f1_macro": 0.412, "fpr": 0.5641, "fnr": 0.4433}
+  }
+}

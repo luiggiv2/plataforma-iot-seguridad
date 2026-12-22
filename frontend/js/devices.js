@@ -1,0 +1,521 @@
+/**
+ * Devices Page - JavaScript
+ * Gestión de dispositivos IoT
+ */
+
+let allDevices = [];
+let filteredDevices = [];
+let currentDeviceId = null;
+
+// Filtro por CVE via parámetro URL (?cve_id=CVE-XXXX-YYYY), deep-link desde vulnerabilidades
+let cveFilter = null;
+let cveDeviceIds = null;  // Set de IDs afectados por la CVE (se compone con los demás filtros)
+
+// Inicializar página
+document.addEventListener('DOMContentLoaded', function() {
+    const params = new URLSearchParams(window.location.search);
+    cveFilter = params.get('cve_id');
+    loadDevices();
+    setupEventListeners();
+});
+
+// Configurar event listeners
+function setupEventListeners() {
+    document.getElementById('searchInput').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            applyFilters();
+        }
+    });
+}
+
+// Cargar dispositivos
+async function loadDevices() {
+    try {
+        showLoading();
+        
+        const data = await apiRequest('/api/devices?limit=500');
+        allDevices = data.devices || [];
+
+        if (cveFilter) {
+            await applyCveFilter();
+        } else {
+            filteredDevices = [...allDevices];
+        }
+
+        updateStatistics();
+        renderDevices();
+
+    } catch (error) {
+        console.error('Error cargando dispositivos:', error);
+        showError('Error al cargar los dispositivos. Por favor, intenta de nuevo.');
+    }
+}
+
+// Filtrar el grid a los dispositivos afectados por la CVE del parámetro URL
+async function applyCveFilter() {
+    try {
+        const affected = await apiRequest(CONFIG.API_ENDPOINTS.vulnerabilities.affectedDevices(cveFilter));
+        cveDeviceIds = new Set(affected.map(d => d.device_id));
+        filteredDevices = allDevices.filter(d => cveDeviceIds.has(d.id));
+        renderCveFilterBanner(filteredDevices.length);
+    } catch (error) {
+        console.error('Error aplicando filtro por CVE:', error);
+        filteredDevices = [...allDevices];
+        renderCveFilterBanner(null);
+    }
+}
+
+// Banner informativo del filtro por CVE activo
+function renderCveFilterBanner(count) {
+    const container = document.getElementById('cveFilterBanner');
+    if (!container) return;
+
+    if (count === null) {
+        container.innerHTML = `
+            <div class="alert alert-warning d-flex justify-content-between align-items-center mb-4">
+                <span><i class="fas fa-exclamation-triangle me-2"></i>No se pudo aplicar el filtro por <strong>${sanitize(cveFilter)}</strong>. Mostrando todos los dispositivos.</span>
+                <a href="devices.html" class="btn btn-sm btn-outline-secondary">Cerrar</a>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = `
+        <div class="alert alert-info d-flex justify-content-between align-items-center mb-4">
+            <span>
+                <i class="fas fa-filter me-2"></i>
+                Mostrando <strong>${count}</strong> dispositivo${count !== 1 ? 's' : ''} afectado${count !== 1 ? 's' : ''} por
+                <strong>${sanitize(cveFilter)}</strong>
+            </span>
+            <a href="devices.html" class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-times me-1"></i>Quitar filtro
+            </a>
+        </div>
+    `;
+}
+
+// Actualizar estadísticas
+function updateStatistics() {
+    const stats = {
+        total: allDevices.length,
+        active: allDevices.filter(d => (d.status || '').toUpperCase() === 'ACTIVE').length,
+        withVulns: allDevices.filter(d => d.open_vulnerabilities > 0).length,
+        atRisk: allDevices.filter(d => d.risk_score >= 70).length
+    };
+    
+    document.getElementById('totalDevicesCount').textContent = stats.total;
+    document.getElementById('activeCount').textContent = stats.active;
+    document.getElementById('vulnCount').textContent = stats.withVulns;
+    document.getElementById('riskCount').textContent = stats.atRisk;
+}
+
+// Renderizar dispositivos
+function renderDevices() {
+    const container = document.getElementById('devicesGrid');
+    
+    if (filteredDevices.length === 0) {
+        container.innerHTML = `
+            <div class="col-12 text-center p-5">
+                <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                <p class="text-muted">No se encontraron dispositivos</p>
+            </div>
+        `;
+        return;
+    }
+    
+    const html = filteredDevices.map(device => createDeviceCard(device)).join('');
+    container.innerHTML = html;
+}
+
+// Crear tarjeta de dispositivo
+function createDeviceCard(device) {
+    const healthClass = getHealthClass(device.health_status);
+    const healthIcon = getHealthIcon(device.health_status);
+    const statusBadge = getStatusBadge(device.status);
+    const riskColor = getRiskColor(device.risk_score);
+    
+    return `
+        <div class="col-md-6 col-lg-4 mb-3">
+            <div class="card border-0 shadow-sm h-100" style="cursor: pointer;" onclick="showDeviceDetail(${device.id})">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div>
+                            <h5 class="card-title mb-1">
+                                <i class="fas fa-microchip me-2"></i>${sanitize(device.hostname)}
+                            </h5>
+                            <small class="text-muted">${sanitize(device.ip_address)}</small>
+                        </div>
+                        <div>
+                            ${statusBadge}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small text-muted">Estado de Salud</span>
+                            <span class="badge bg-${healthClass}">
+                                <i class="fas ${healthIcon} me-1"></i>${getHealthLabel(device.health_status)}
+                            </span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small text-muted">Nivel de riesgo</span>
+                            <span class="badge" style="background-color: ${riskColor}">
+                                ${device.risk_score}/100
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div class="row text-center">
+                        <div class="col-4">
+                            <div class="small text-muted">Alertas</div>
+                            <div class="h5 mb-0 ${device.active_alerts > 0 ? 'text-danger' : 'text-muted'}">
+                                ${device.active_alerts}
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="small text-muted">Vulnerabilidades</div>
+                            <div class="h5 mb-0 ${device.open_vulnerabilities > 0 ? 'text-warning' : 'text-muted'}">
+                                ${device.open_vulnerabilities}
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="small text-muted">Tipo</div>
+                            <div class="h6 mb-0 text-muted">
+                                <i class="fas ${getDeviceTypeIcon(device.device_type)}"></i>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    ${device.last_seen ? `
+                    <div class="mt-3 text-center">
+                        <small class="text-muted">
+                            <i class="fas fa-clock me-1"></i>
+                            Última conexión: ${formatLastSeen(device.last_seen)}
+                        </small>
+                    </div>
+                    ` : ''}
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// Mostrar detalle de dispositivo
+async function showDeviceDetail(deviceId) {
+    currentDeviceId = deviceId;
+    
+    try {
+        const device = await apiRequest(`/api/devices/${deviceId}`);
+        
+        const healthClass = getHealthClass(device.health_status);
+        const healthIcon = getHealthIcon(device.health_status);
+        const statusBadge = getStatusBadge(device.status);
+        const riskColor = getRiskColor(device.risk_score);
+        // El endpoint de detalle devuelve los contadores anidados en `statistics`
+        const stats = device.statistics || {};
+        const activeAlerts = stats.active_alerts || 0;
+        const openVulns = stats.open_vulnerabilities || 0;
+        const trafficAnalyzed = stats.traffic_analyses || 0;
+
+        const content = `
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="card mb-3">
+                        <div class="card-header bg-light">
+                            <h6 class="mb-0"><i class="fas fa-info-circle me-2"></i>Información General</h6>
+                        </div>
+                        <div class="card-body">
+                            <table class="table table-sm">
+                                <tr>
+                                    <td><strong>Nombre:</strong></td>
+                                    <td>${device.hostname}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Dirección IP:</strong></td>
+                                    <td>${device.ip_address}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Dirección MAC:</strong></td>
+                                    <td>${device.mac_address || 'No disponible'}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Tipo:</strong></td>
+                                    <td>
+                                        <i class="fas ${getDeviceTypeIcon(device.device_type)} me-2"></i>
+                                        ${getDeviceTypeLabel(device.device_type)}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Fabricante:</strong></td>
+                                    <td>${device.manufacturer || 'No disponible'}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Modelo:</strong></td>
+                                    <td>${device.model || 'No disponible'}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Versión de software:</strong></td>
+                                    <td>${device.firmware_version || 'No disponible'}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Estado:</strong></td>
+                                    <td>${statusBadge}</td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-6">
+                    <div class="card mb-3">
+                        <div class="card-header bg-light">
+                            <h6 class="mb-0"><i class="fas fa-shield-alt me-2"></i>Estado de Seguridad</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span>Estado de Salud:</span>
+                                    <span class="badge bg-${healthClass}">
+                                        <i class="fas ${healthIcon} me-1"></i>${getHealthLabel(device.health_status)}
+                                    </span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span>Nivel de riesgo:</span>
+                                    <span class="badge" style="background-color: ${riskColor}">
+                                        ${device.risk_score}/100
+                                    </span>
+                                </div>
+                            </div>
+                            
+                            <hr>
+                            
+                            <div class="row text-center">
+                                <div class="col-4">
+                                    <div class="h2 mb-0 ${activeAlerts > 0 ? 'text-danger' : 'text-muted'}">
+                                        ${activeAlerts}
+                                    </div>
+                                    <div class="small text-muted">Alertas Activas</div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="h2 mb-0 ${openVulns > 0 ? 'text-warning' : 'text-muted'}">
+                                        ${openVulns}
+                                    </div>
+                                    <div class="small text-muted">Vulnerabilidades</div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="h2 mb-0 text-info">
+                                        ${trafficAnalyzed}
+                                    </div>
+                                    <div class="small text-muted">Tráfico Analizado</div>
+                                </div>
+                            </div>
+                            
+                            ${device.last_seen ? `
+                            <div class="mt-3 text-center">
+                                <small class="text-muted">
+                                    <i class="fas fa-clock me-1"></i>
+                                    Última conexión: ${parseApiDate(device.last_seen).toLocaleString('es')}
+                                </small>
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            ${device.description ? `
+            <div class="card mb-3">
+                <div class="card-header bg-light">
+                    <h6 class="mb-0"><i class="fas fa-file-alt me-2"></i>Descripción</h6>
+                </div>
+                <div class="card-body">
+                    <p class="mb-0">${device.description}</p>
+                </div>
+            </div>
+            ` : ''}
+        `;
+        
+        document.getElementById('deviceDetailContent').innerHTML = content;
+        
+        const modal = new bootstrap.Modal(document.getElementById('deviceDetailModal'));
+        modal.show();
+        
+    } catch (error) {
+        console.error('Error cargando detalle de dispositivo:', error);
+        showError('Error al cargar el detalle del dispositivo');
+    }
+}
+
+// Ver alertas del dispositivo
+function viewDeviceAlerts() {
+    if (currentDeviceId) {
+        window.location.href = `alerts.html?device_id=${currentDeviceId}`;
+    }
+}
+
+// Ver vulnerabilidades del dispositivo
+function viewDeviceVulnerabilities() {
+    if (currentDeviceId) {
+        window.location.href = `vulnerabilities.html?device_id=${currentDeviceId}`;
+    }
+}
+
+// Aplicar filtros
+function applyFilters() {
+    const status = document.getElementById('statusFilter').value;
+    const type = document.getElementById('typeFilter').value;
+    const health = document.getElementById('healthFilter').value;
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    
+    filteredDevices = allDevices.filter(device => {
+        if (cveDeviceIds && !cveDeviceIds.has(device.id)) return false;
+        if (status && (device.status || '').toUpperCase() !== status) return false;
+        if (type && device.device_type !== type) return false;
+        if (health && device.health_status !== health) return false;
+        
+        if (search) {
+            const searchText = `${device.hostname} ${device.ip_address} ${device.manufacturer || ''} ${device.model || ''}`.toLowerCase();
+            if (!searchText.includes(search)) return false;
+        }
+        
+        return true;
+    });
+    
+    renderDevices();
+}
+
+// Limpiar filtros (incluye el filtro por CVE del deep-link)
+function clearFilters() {
+    document.getElementById('statusFilter').value = '';
+    document.getElementById('typeFilter').value = '';
+    document.getElementById('healthFilter').value = '';
+    document.getElementById('searchInput').value = '';
+
+    cveFilter = null;
+    cveDeviceIds = null;
+    const banner = document.getElementById('cveFilterBanner');
+    if (banner) banner.innerHTML = '';
+
+    filteredDevices = [...allDevices];
+    renderDevices();
+}
+
+// Refrescar dispositivos
+function refreshDevices() {
+    loadDevices();
+}
+
+// Utilidades
+function getHealthClass(health) {
+    const classes = {
+        'HEALTHY': 'success',
+        'ATTENTION': 'info',
+        'WARNING': 'warning',
+        'CRITICAL': 'danger'
+    };
+    return classes[health] || 'secondary';
+}
+
+function getHealthIcon(health) {
+    const icons = {
+        'HEALTHY': 'fa-check-circle',
+        'ATTENTION': 'fa-info-circle',
+        'WARNING': 'fa-exclamation-triangle',
+        'CRITICAL': 'fa-fire'
+    };
+    return icons[health] || 'fa-question-circle';
+}
+
+// Etiqueta del estado de salud en español (el API lo devuelve en inglés).
+function getHealthLabel(health) {
+    const labels = {
+        'HEALTHY': 'Saludable',
+        'ATTENTION': 'Atención',
+        'WARNING': 'Advertencia',
+        'CRITICAL': 'Crítico'
+    };
+    return labels[health] || 'Sin datos';
+}
+
+function getStatusBadge(status) {
+    const badges = {
+        'ACTIVE': '<span class="badge bg-success">Activo</span>',
+        'INACTIVE': '<span class="badge bg-secondary">Inactivo</span>',
+        'MAINTENANCE': '<span class="badge bg-warning">Mantenimiento</span>'
+    };
+    return badges[(status || '').toUpperCase()] || '<span class="badge bg-secondary">Desconocido</span>';
+}
+
+function getRiskColor(score) {
+    if (score >= 80) return '#dc2626';
+    if (score >= 60) return '#ea580c';
+    if (score >= 40) return '#f59e0b';
+    return '#10b981';
+}
+
+function getDeviceTypeIcon(type) {
+    const icons = {
+        'camera': 'fa-video',
+        'sensor': 'fa-thermometer-half',
+        'router': 'fa-network-wired',
+        'gateway': 'fa-server',
+        'smart_device': 'fa-lightbulb',
+        'thermostat': 'fa-temperature-high',
+        'lock': 'fa-lock',
+        'switch': 'fa-toggle-on'
+    };
+    return icons[type] || 'fa-microchip';
+}
+
+// Nombre del tipo de dispositivo en español (el API usa claves en inglés).
+function getDeviceTypeLabel(type) {
+    const labels = {
+        'camera': 'Cámara',
+        'sensor': 'Sensor',
+        'router': 'Router',
+        'gateway': 'Puerta de enlace',
+        'smart_device': 'Dispositivo inteligente',
+        'thermostat': 'Termostato',
+        'lock': 'Cerradura',
+        'switch': 'Interruptor'
+    };
+    return labels[type] || type || 'Desconocido';
+}
+
+function formatLastSeen(lastSeen) {
+    const date = parseApiDate(lastSeen);
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+    
+    if (diffMins < 1) return 'Ahora';
+    if (diffMins < 60) return hace(diffMins, 'minuto', 'minutos');
+    if (diffHours < 24) return hace(diffHours, 'hora', 'horas');
+    return hace(diffDays, 'día', 'días');
+}
+
+function showLoading() {
+    document.getElementById('devicesGrid').innerHTML = `
+        <div class="col-12 text-center p-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Cargando...</span>
+            </div>
+            <p class="mt-3 text-muted">Cargando dispositivos...</p>
+        </div>
+    `;
+}
+
+function showError(message) {
+    document.getElementById('devicesGrid').innerHTML = `
+        <div class="col-12">
+            <div class="alert alert-danger">
+                <i class="fas fa-exclamation-triangle me-2"></i><span data-msg></span>
+            </div>
+        </div>
+    `;
+    // Fase 8B.2: el mensaje se inserta como texto, no como HTML.
+    const _t = document.getElementById('devicesGrid').querySelector('[data-msg]');
+    if (_t) _t.textContent = String(message ?? '');
+}

@@ -1,0 +1,6 @@
+# El backend verifica el SHA-256 de estos archivos: git no debe cambiar sus finales de línea.
+Datasets_IoT/output_v4/** -text
+backend/tests/fixtures/** -text
+*.joblib binary
+*.parquet binary
+*.sh text eol=lf

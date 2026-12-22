@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analisis de Trafico ML - Plataforma de Deteccion IoT</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="css/style.css?v=2">
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="index.html">
+                <i class="fas fa-shield-alt"></i> Plataforma IoT Security
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="index.html">
+                            <i class="fas fa-home"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="devices.html">
+                            <i class="fas fa-microchip"></i> Dispositivos
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="alerts.html">
+                            <i class="fas fa-exclamation-triangle"></i> Alertas
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="vulnerabilities.html">
+                            <i class="fas fa-bug"></i> Vulnerabilidades
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="recommendations.html">
+                            <i class="fas fa-lightbulb"></i> Recomendaciones
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="ml-monitor.html">
+                            <i class="fas fa-brain"></i> Monitoreo ML
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="notifications.html">
+                            <i class="fas fa-bell"></i> Notificaciones
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid mt-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <h1 class="display-4">
+                    <i class="fas fa-network-wired"></i> Analisis de Trafico ML
+                </h1>
+                <p class="lead text-muted">Clasificacion de trafico de red mediante Machine Learning jerarquico de dos niveles</p>
+            </div>
+        </div>
+
+        <!-- Architecture Diagram -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-project-diagram"></i> Arquitectura del Pipeline ML
+                        </h5>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="toggleArchitecture()">
+                            <i class="fas fa-eye" id="archToggleIcon"></i> <span id="archToggleText">Ocultar</span>
+                        </button>
+                    </div>
+                    <div class="card-body" id="architectureSection">
+                        <div class="d-flex flex-wrap justify-content-center align-items-center gap-2" id="pipelineDiagram">
+                            <div class="pipeline-stage bg-secondary text-white">
+                                <i class="fas fa-wifi"></i>
+                                <div class="fw-bold">Captura</div>
+                                <small>Trafico IoT</small>
+                            </div>
+                            <i class="fas fa-arrow-right text-muted d-none d-md-block"></i>
+                            <div class="pipeline-stage bg-info text-white">
+                                <i class="fas fa-cogs"></i>
+                                <div class="fw-bold">Features</div>
+                                <small>68 + 8 derivadas = 76</small>
+                            </div>
+                            <i class="fas fa-arrow-right text-muted d-none d-md-block"></i>
+                            <div class="pipeline-stage bg-primary text-white">
+                                <i class="fas fa-brain"></i>
+                                <div class="fw-bold">Nivel 1</div>
+                                <small>Benign / Malicious</small>
+                            </div>
+                            <i class="fas fa-arrow-right text-muted d-none d-md-block"></i>
+                            <div class="pipeline-stage bg-warning text-dark">
+                                <i class="fas fa-search"></i>
+                                <div class="fw-bold">Nivel 2</div>
+                                <small>7 familias + desconocido</small>
+                            </div>
+                            <i class="fas fa-arrow-right text-muted d-none d-md-block"></i>
+                            <div class="pipeline-stage bg-danger text-white">
+                                <i class="fas fa-bell"></i>
+                                <div class="fw-bold">Alerta</div>
+                                <small>Auto-generada</small>
+                            </div>
+                            <i class="fas fa-arrow-right text-muted d-none d-md-block"></i>
+                            <div class="pipeline-stage bg-success text-white">
+                                <i class="fas fa-lightbulb"></i>
+                                <div class="fw-bold">Recomendacion</div>
+                                <small>Accionable</small>
+                            </div>
+                        </div>
+                        <div class="row mt-4">
+                            <div class="col-md-4">
+                                <div class="card border-primary">
+                                    <div class="card-body text-center">
+                                        <h6 class="text-primary">Modelos por Nivel</h6>
+                                        <small class="text-muted">Random Forest + LightGBM + Isolation Forest</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card border-success">
+                                    <div class="card-body text-center">
+                                        <h6 class="text-success">Datasets de Entrenamiento</h6>
+                                        <small class="text-muted">CICIoT2023 + IoT-23 + CIC-UNSW-NB15</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card border-warning">
+                                    <div class="card-body text-center">
+                                        <h6 class="text-warning">L2 Attack Types</h6>
+                                        <small class="text-muted" id="attackClassesList">Cargando...</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Model Info Cards -->
+        <div class="row mb-4" id="modelInfoCards">
+            <div class="col-md-6 mb-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0"><i class="fas fa-layer-group"></i> Nivel 1 - Clasificacion Binaria</h5>
+                    </div>
+                    <div class="card-body" id="l1ModelInfo">
+                        <div class="text-center p-3">
+                            <div class="spinner-border text-primary" role="status"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0"><i class="fas fa-sitemap"></i> Nivel 2 - Tipo de Ataque</h5>
+                    </div>
+                    <div class="card-body" id="l2ModelInfo">
+                        <div class="text-center p-3">
+                            <div class="spinner-border text-warning" role="status"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analysis Form -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            <i class="fas fa-flask"></i> Analizar Flujo de Red
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <ul class="nav nav-tabs mb-3" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#jsonInput" type="button">
+                                    <i class="fas fa-code"></i> JSON
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#sampleInput" type="button">
+                                    <i class="fas fa-vial"></i> Datos de Ejemplo
+                                </button>
+                            </li>
+                        </ul>
+                        <div class="tab-content">
+                            <!-- JSON Input -->
+                            <div class="tab-pane fade show active" id="jsonInput">
+                                <div class="mb-3">
+                                    <label class="form-label">Features del flujo (JSON)</label>
+                                    <textarea class="form-control font-monospace" id="flowJsonInput" rows="8"
+                                        placeholder='{"Protocol": 6, "Flow Duration": 12345, "Tot Fwd Pkts": 10, "Tot Bwd Pkts": 5, ...}'></textarea>
+                                    <small class="text-muted">Ingrese un objeto JSON con las 68 columnas del extractor v4 (contrato cicflow_base_v3). Si falta alguna o sobra una desconocida, la API rechaza el flujo y explica por qué. Use la pestaña Datos de Ejemplo para ver un flujo completo.</small>
+                                </div>
+                            </div>
+                            <!-- Sample Input -->
+                            <div class="tab-pane fade" id="sampleInput">
+                                <div class="mb-3">
+                                    <label class="form-label">Seleccione un ejemplo predefinido</label>
+                                    <div class="d-flex gap-2 mb-3">
+                                        <button class="btn btn-outline-success" onclick="loadSample('benign')">
+                                            <i class="fas fa-check-circle"></i> Trafico Benigno
+                                        </button>
+                                        <button class="btn btn-outline-danger" onclick="loadSample('ddos')">
+                                            <i class="fas fa-bomb"></i> Ataque DDoS
+                                        </button>
+                                        <button class="btn btn-outline-warning" onclick="loadSample('recon')">
+                                            <i class="fas fa-binoculars"></i> Reconocimiento
+                                        </button>
+                                    </div>
+                                    <textarea class="form-control font-monospace" id="sampleJsonInput" rows="8" readonly></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Device ID (opcional)</label>
+                                <input type="number" class="form-control" id="deviceIdInput" placeholder="Ej: 1">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Source IP (opcional)</label>
+                                <input type="text" class="form-control" id="sourceIpInput" placeholder="Ej: 192.168.1.100">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Destination IP (opcional)</label>
+                                <input type="text" class="form-control" id="destIpInput" placeholder="Ej: 10.0.0.1">
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary btn-lg" onclick="submitAnalysis()" id="analyzeBtn">
+                            <i class="fas fa-play"></i> Analizar Flujo
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="row mb-4" id="resultsSection" style="display: none;">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            <i class="fas fa-chart-bar"></i> Resultado del Analisis
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <!-- Result Summary -->
+                        <div class="row mb-4">
+                            <div class="col-md-3">
+                                <div class="text-center p-3 rounded" id="classificationBadge">
+                                    <h6 class="text-muted mb-1">Clasificacion</h6>
+                                    <h3 id="classificationResult">--</h3>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="text-center p-3 rounded bg-light">
+                                    <h6 class="text-muted mb-1">Tipo de Ataque</h6>
+                                    <h3 id="attackTypeResult">--</h3>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="text-center p-3 rounded bg-light">
+                                    <h6 class="text-muted mb-1">Confianza</h6>
+                                    <h3 id="confidenceResult">--</h3>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="text-center p-3 rounded bg-light">
+                                    <h6 class="text-muted mb-1">Anomalia</h6>
+                                    <h3 id="anomalyResult">--</h3>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Detailed Predictions -->
+                        <h6><i class="fas fa-list"></i> Predicciones por Modelo</h6>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Nivel</th>
+                                        <th>Modelo</th>
+                                        <th>Prediccion</th>
+                                        <th>Confianza</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="predictionsTable">
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Alert Info -->
+                        <div id="alertCreatedInfo" style="display: none;" class="mt-3">
+                            <div class="alert alert-warning">
+                                <i class="fas fa-bell"></i>
+                                <strong>Alerta generada automaticamente:</strong>
+                                <span id="alertDetails"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .pipeline-stage {
+            padding: 15px 20px;
+            border-radius: 10px;
+            text-align: center;
+            min-width: 120px;
+            transition: transform 0.2s;
+        }
+        .pipeline-stage:hover {
+            transform: scale(1.05);
+        }
+        .pipeline-stage i {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+        }
+    </style>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Custom JS -->
+    <script src="js/config.js?v=7"></script>
+    <script src="js/traffic.js?v=2"></script>
+</body>
+</html>

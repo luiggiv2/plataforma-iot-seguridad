@@ -1,0 +1,41 @@
+{
+ "l1": {
+  "lgb": 0.18,
+  "lgb_folds": {
+   "0": 0.75,
+   "1": 0.3
+  },
+  "criterio": "máximo F1-macro medio entre datasets, sobre probabilidad calibrada",
+  "rf": 0.13,
+  "iforest_score_normalizado": 0.23320306898251303,
+  "iforest_fpr_objetivo": 0.05
+ },
+ "l2_family": {
+  "por_clase": {
+   "DoS_DDoS": 0.65,
+   "Reconnaissance": 0.4,
+   "BruteForce": 0.95,
+   "Exploit_Injection": 0.2,
+   "Spoofing_MITM": 0.3,
+   "Malware_C2": 0.45,
+   "Fuzzing": 0.4
+  },
+  "regla": "argmax de p_calibrada / umbral",
+  "rechazo_prob_maxima": 0.776198519789968
+ },
+ "l2_fine": {
+  "por_clase": {
+   "BruteForce/otros": 0.95,
+   "DoS_DDoS/otros": 0.6,
+   "Exploit_Injection/otros": 0.2,
+   "Fuzzing/otros": 0.3,
+   "Malware_C2/Backdoor": 0.8,
+   "Malware_C2/otros": 0.35,
+   "Reconnaissance/PortScan": 0.3,
+   "Reconnaissance/otros": 0.25,
+   "Spoofing_MITM/otros": 0.5
+  },
+  "regla": "argmax de p_calibrada / umbral",
+  "rechazo_prob_maxima": 0.6242863281143357
+ }
+}

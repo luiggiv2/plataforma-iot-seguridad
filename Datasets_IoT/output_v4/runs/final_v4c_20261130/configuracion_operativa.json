@@ -1,0 +1,74 @@
+{
+ "fecha": "2026-11-30",
+ "decision": "del autor, antes de abrir el test (docs/pipeline_v4.md §22-§24)",
+ "run_id": "final_v4c_20261130",
+ "particion": "split_v4c_20261130",
+ "sello_test": {
+  "split_id": "split_v4c_20261130",
+  "seed": 20261115,
+  "seal_version": 2,
+  "sha256": "fbae1b8f27ccda96eeef638bc38d857b97fbf57c23eb053b26a5a2eab31d4b70",
+  "n_test_groups": 289,
+  "n_test_rows": 79320264,
+  "n_test_unique": 5095647,
+  "sealed": "2026-11-30 13:36:09",
+  "declaration": "Misma asignación de grupos que split_v4b_20261129; sello nuevo porque cambió el contenido (etiquetas corregidas). Su test no se había abierto.",
+  "pinned_from": "split_v4b_20261129"
+ },
+ "etiquetas": "congeladas: output_v4/relabel_iot23_v3/congelado.json",
+ "l1": {
+  "regla": "or_tesis",
+  "descripcion": "malicioso si Random Forest o LightGBM dan P(malicioso) >= 0,5 con la probabilidad cruda (sin calibrar), como el backend de la tesis",
+  "random_forest": {
+   "modelo": "models/l1_rf.joblib",
+   "entrada": "X transformada con models/preprocessor.joblib",
+   "umbral": 0.5
+  },
+  "lightgbm": {
+   "modelo": "models/l1_lgb.txt",
+   "entrada": "X sin transformar",
+   "umbral": 0.5
+  },
+  "isolation_forest": "informativo; no decide",
+  "zona_gris": "alerta de un solo modelo -> cola de revisión del analista"
+ },
+ "l2_familia": {
+  "modelo": "models/l2_family_lgb.txt",
+  "calibracion": "calibrators.joblib['l2_family_lgb'] (isotónica por clase)",
+  "regla": "argmax(p_calibrada / umbral_de_clase)",
+  "umbrales_por_clase": {
+   "DoS_DDoS": 0.65,
+   "Reconnaissance": 0.4,
+   "BruteForce": 0.95,
+   "Exploit_Injection": 0.2,
+   "Spoofing_MITM": 0.3,
+   "Malware_C2": 0.45,
+   "Fuzzing": 0.4
+  },
+  "rechazo": {
+   "umbral_prob_maxima": 0.776198519789968,
+   "etiqueta": "ataque desconocido"
+  },
+  "nota": "se mantiene la regla de train; el argmax calibrado se descartó (§23)"
+ },
+ "l2_fino": "informativo (models/l2_fine_lgb.txt, umbrales de thresholds.json['l2_fine'])",
+ "metricas_principales_test": [
+  "L1 regla OR: F1-macro, FPR y FNR, por dataset y domain-macro, por vector y por filas, IC 95 % bootstrap por grupo",
+  "L2 familia: F1-macro por dataset y domain-macro sobre los flujos maliciosos verdaderos, IC 95 %",
+  "Una sola apertura del test; sin reajustar umbrales ni calibración con el test"
+ ],
+ "metricas_secundarias_test": [
+  "LightGBM solo y Random Forest solo con sus umbrales calibrados de validación",
+  "L2 de extremo a extremo: familia sobre los flujos que la regla OR marca como ataque",
+  "Zona gris: alertas de un solo modelo y fracción que son ataque"
+ ],
+ "validacion_externa": "Edge-IIoTset y CIC-ToN-IoT con esta misma configuración, sin reajustar nada",
+ "sha256": {
+  "l1_rf.joblib": "1c07c71183132f8c197ce0464550c232a6d73bdb5c1ac8e65f411cc7ba3dd023",
+  "l1_lgb.txt": "f32b05e2582c22678989740b0a8f8a389fcf2d9d2477fe6eb8edc25658b86aab",
+  "l2_family_lgb.txt": "d704f2a1de967b70e326c0b2d40ca323488f4ee8ec9e30219cdfb005d9fdc084",
+  "preprocessor.joblib": "85b873f1f300aea5e57419906875de6b5b34c59b683955385481a63155abfec7",
+  "calibrators.joblib": "3d63b9a1112089bff3c003f1e0f5c1dbf698151f121286627c01affb024e5680",
+  "thresholds.json": "5583ee9e10e3aaa225c75097203cb2b36f55df69ac1b8d8bc750eefb7c1dd7e8"
+ }
+}

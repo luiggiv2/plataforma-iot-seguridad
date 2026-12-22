@@ -1,0 +1,558 @@
+"""
+Servicio de Correlación entre Dispositivos IoT y Vulnerabilidades (CVEs)
+
+Este módulo proporciona funcionalidades para:
+- Correlacionar dispositivos con CVEs basándose en fabricante, modelo y firmware
+- Identificar productos afectados por vulnerabilidades
+- Generar alertas automáticas cuando se detectan vulnerabilidades
+- Actualizar risk scores de dispositivos afectados
+- Gestionar el ciclo de vida de vulnerabilidades en dispositivos
+"""
+from datetime import datetime
+from typing import List, Dict, Optional, Tuple
+from sqlalchemy.orm import Session
+from sqlalchemy import and_, or_
+
+from app.models.device import Device
+from app.models.vulnerability import Vulnerability
+from app.models.device_vulnerability import DeviceVulnerability, VulnerabilityStatus
+from app.models.alert import Alert, AlertType, AlertSeverity, AlertStatus
+from app.services.device_service import DeviceService
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+
+# ── Estados históricos de DeviceVulnerability (Fase 9B.5S) ───────────────────
+# `device_vulnerabilities.status` es VARCHAR sin restricción y contiene valores
+# en MAYÚSCULAS escritos antes de que el servicio fijara el enum, junto a los
+# valores en minúscula que escribe el enum vigente. Las lecturas deben tolerar
+# ambas variantes; las escrituras nuevas siguen usando el valor del enum, en
+# minúscula. No se modifica ningún registro existente.
+#
+# Estos ayudantes viven aquí —y no en el módulo del modelo— porque el alcance
+# autorizado de la Fase 9B.5S no incluye `models/device_vulnerability.py`. Su
+# ubicación natural es junto al enum; queda anotado como deuda menor.
+
+def normalize_status(status) -> str:
+    """Normaliza un estado leído de la BD o recibido de un cliente."""
+    if isinstance(status, VulnerabilityStatus):
+        return status.value
+    return str(status or "").strip().lower()
+
+
+def status_variants(status) -> list:
+    """Variantes históricas de un estado, para filtrar en consultas.
+
+    Devuelve la forma canónica en minúscula y su equivalente en mayúsculas, que
+    es la única otra variante presente en los datos.
+    """
+    valor = normalize_status(status)
+    if not valor:
+        return []
+    return [valor, valor.upper()]
+
+
+class CorrelationService:
+    """
+    Servicio para correlacionar dispositivos IoT con vulnerabilidades conocidas
+    """
+    
+    def __init__(self, db_session: Session):
+        """
+        Inicializa el servicio de correlación
+        
+        Args:
+            db_session: Sesión de base de datos SQLAlchemy
+        """
+        self.db = db_session
+        self.device_service = DeviceService(db_session)
+        logger.info("CorrelationService inicializado")
+    
+    def match_device_to_cves(self, device: Device) -> List[Vulnerability]:
+        """
+        Encuentra CVEs que afectan a un dispositivo específico
+        
+        Busca coincidencias basándose en:
+        - Fabricante (manufacturer)
+        - Modelo (model)
+        - Versión de firmware (firmware_version)
+        - Tipo de dispositivo (device_type)
+        
+        Args:
+            device: Objeto Device a analizar
+            
+        Returns:
+            Lista de vulnerabilidades que afectan al dispositivo
+        """
+        if not device:
+            return []
+        
+        matching_cves = []
+        
+        # Obtener todas las vulnerabilidades
+        all_vulnerabilities = self.db.query(Vulnerability).all()
+        
+        for vuln in all_vulnerabilities:
+            if self._is_device_affected(device, vuln):
+                matching_cves.append(vuln)
+        
+        logger.info(f"Dispositivo {device.id} ({device.hostname or device.mac_address}): {len(matching_cves)} CVEs encontrados")
+        return matching_cves
+    
+    def _is_device_affected(self, device: Device, vulnerability: Vulnerability) -> bool:
+        """True si la vulnerabilidad coincide con el dispositivo (ver _match_basis)."""
+        return self._match_basis(device, vulnerability) is not None
+
+    def _match_basis(self, device: Device, vulnerability: Vulnerability) -> Optional[str]:
+        """
+        Tipo de coincidencia entre un dispositivo y una vulnerabilidad (para
+        distinguir coincidencia CVE de aplicabilidad real):
+
+        - "version": CPE con fabricante y modelo, y la versión de software del
+          dispositivo está dentro del rango afectado (aplicabilidad comprobada).
+        - "cpe": CPE con fabricante (y modelo si lo hay), sin poder comprobar la
+          versión (posible coincidencia).
+        - "descripcion": coincidencia de texto en la descripción (posible coincidencia).
+        - None: no coincide.
+        """
+        # Verificar en productos afectados (CPE matching)
+        if vulnerability.affected_products:
+            for product in vulnerability.affected_products:
+                cpe = product.get("cpe", "").lower()
+                
+                # Buscar coincidencias en el CPE
+                if device.manufacturer and device.manufacturer.lower() in cpe:
+                    # Si hay modelo, verificar también
+                    if device.model:
+                        if device.model.lower() in cpe:
+                            # Si hay versión de firmware, verificar rango
+                            if device.firmware_version:
+                                version_start = product.get("version_start")
+                                version_end = product.get("version_end")
+                                
+                                if self._is_version_in_range(
+                                    device.firmware_version,
+                                    version_start,
+                                    version_end
+                                ):
+                                    return "version" if (version_start or version_end) else "cpe"
+                            else:
+                                # Sin versión del dispositivo: posible coincidencia
+                                return "cpe"
+                    else:
+                        # Sin modelo específico, solo fabricante: posible coincidencia
+                        return "cpe"
+        
+        # Verificar en descripción (búsqueda de texto)
+        if vulnerability.description:
+            desc_lower = vulnerability.description.lower()
+            
+            # Buscar fabricante
+            if device.manufacturer and device.manufacturer.lower() in desc_lower:
+                # Buscar modelo
+                if device.model and device.model.lower() in desc_lower:
+                    return "descripcion"
+                
+                # Buscar tipo de dispositivo
+                if device.device_type:
+                    device_type_keywords = {
+                        "camera": ["camera", "webcam", "surveillance"],
+                        "router": ["router", "gateway", "access point"],
+                        "sensor": ["sensor", "iot device"],
+                        "smart_tv": ["smart tv", "television"],
+                        "smart_speaker": ["smart speaker", "voice assistant"]
+                    }
+                    
+                    keywords = device_type_keywords.get(device.device_type, [])
+                    for keyword in keywords:
+                        if keyword in desc_lower:
+                            return "descripcion"
+
+        return None
+    
+    def _is_version_in_range(
+        self,
+        version: str,
+        version_start: Optional[str],
+        version_end: Optional[str]
+    ) -> bool:
+        """
+        Verifica si una versión está dentro de un rango
+        
+        Args:
+            version: Versión a verificar
+            version_start: Versión inicial del rango (inclusive)
+            version_end: Versión final del rango (exclusive)
+            
+        Returns:
+            True si la versión está en el rango
+        """
+        # Comparación numérica por partes ("1.10" > "1.9"); antes era de texto.
+        import re
+
+        def clave(v: str):
+            partes = re.findall(r"\d+", v or "")
+            return tuple(int(x) for x in partes) if partes else (v or "",)
+
+        def menor(a: str, b: str) -> bool:
+            ka, kb = clave(a), clave(b)
+            if type(ka[0]) is not type(kb[0]):   # una numérica y otra no: texto
+                return str(a) < str(b)
+            return ka < kb
+
+        if version_start and menor(version, version_start):
+            return False
+
+        if version_end and not menor(version, version_end):
+            return False
+
+        return True
+    
+    def link_device_to_vulnerability(
+        self,
+        device_id: int,
+        vulnerability_id: int,
+        notes: Optional[str] = None
+    ) -> Optional[DeviceVulnerability]:
+        """
+        Crea un vínculo entre un dispositivo y una vulnerabilidad
+        
+        Args:
+            device_id: ID del dispositivo
+            vulnerability_id: ID de la vulnerabilidad
+            notes: Notas adicionales (opcional)
+            
+        Returns:
+            Objeto DeviceVulnerability creado o None si ya existe
+        """
+        # Verificar si ya existe el vínculo
+        existing = self.db.query(DeviceVulnerability).filter(
+            and_(
+                DeviceVulnerability.device_id == device_id,
+                DeviceVulnerability.vulnerability_id == vulnerability_id
+            )
+        ).first()
+        
+        if existing:
+            logger.debug(f"Vínculo ya existe: Device {device_id} - Vulnerability {vulnerability_id}")
+            return existing
+        
+        # Crear nuevo vínculo
+        device_vuln = DeviceVulnerability(
+            device_id=device_id,
+            vulnerability_id=vulnerability_id,
+            status=VulnerabilityStatus.OPEN.value,  # minúscula, como el enum vigente
+            detected_at=datetime.utcnow(),
+            notes=notes
+        )
+        
+        self.db.add(device_vuln)
+        self.db.commit()
+        self.db.refresh(device_vuln)
+        
+        logger.info(f"Vínculo creado: Device {device_id} - Vulnerability {vulnerability_id}")
+        return device_vuln
+    
+    def correlate_device(self, device_id: int, create_alerts: bool = True) -> Tuple[int, int]:
+        """
+        Correlaciona un dispositivo con todas las vulnerabilidades aplicables
+        
+        Args:
+            device_id: ID del dispositivo
+            create_alerts: Si True, crea alertas para nuevas vulnerabilidades
+            
+        Returns:
+            Tupla (nuevas_vulnerabilidades, alertas_creadas)
+        """
+        device = self.device_service.get_device_by_id(device_id)
+        
+        if not device:
+            logger.warning(f"Dispositivo {device_id} no encontrado")
+            return (0, 0)
+        
+        # Encontrar CVEs aplicables
+        matching_cves = self.match_device_to_cves(device)
+        
+        nuevas_vulnerabilidades = 0
+        alertas_creadas = 0
+        
+        for vuln in matching_cves:
+            base = self._match_basis(device, vuln) or "descripcion"
+            # Crear vínculo
+            device_vuln = self.link_device_to_vulnerability(
+                device_id=device.id,
+                vulnerability_id=vuln.id,
+                notes=(f"Correlación automática; coincidencia: {base}"
+                       + ("" if base == "version" else " (posible: versión no comprobada)"))
+            )
+            
+            if device_vuln and device_vuln.detected_at.replace(microsecond=0) == datetime.utcnow().replace(microsecond=0):
+                nuevas_vulnerabilidades += 1
+                
+                # Crear alerta si es nueva vulnerabilidad
+                if create_alerts:
+                    alert = self._create_vulnerability_alert(device, vuln, base)
+                    if alert:
+                        alertas_creadas += 1
+        
+        # Actualizar risk score del dispositivo
+        self.device_service.update_device_risk_score(device.id)
+        
+        logger.info(f"Correlación completada para dispositivo {device_id}: {nuevas_vulnerabilidades} nuevas, {alertas_creadas} alertas")
+        return (nuevas_vulnerabilidades, alertas_creadas)
+    
+    def correlate_all_devices(self, create_alerts: bool = True) -> Dict:
+        """
+        Correlaciona todos los dispositivos con vulnerabilidades
+        
+        Args:
+            create_alerts: Si True, crea alertas para nuevas vulnerabilidades
+            
+        Returns:
+            Diccionario con estadísticas de la correlación
+        """
+        logger.info("Iniciando correlación de todos los dispositivos")
+        
+        devices = self.device_service.get_all_devices(limit=10000)
+        
+        total_devices = len(devices)
+        total_vulnerabilities = 0
+        total_alerts = 0
+        devices_affected = 0
+        
+        for device in devices:
+            nuevas, alertas = self.correlate_device(device.id, create_alerts)
+            
+            if nuevas > 0:
+                devices_affected += 1
+            
+            total_vulnerabilities += nuevas
+            total_alerts += alertas
+        
+        stats = {
+            "total_devices": total_devices,
+            "devices_affected": devices_affected,
+            "total_vulnerabilities": total_vulnerabilities,
+            "total_alerts": total_alerts
+        }
+        
+        logger.info(f"Correlación completada: {stats}")
+        return stats
+    
+    def _create_vulnerability_alert(
+        self,
+        device: Device,
+        vulnerability: Vulnerability,
+        match_basis: str = "cpe"
+    ) -> Optional[Alert]:
+        """
+        Crea una alerta para una vulnerabilidad detectada
+        
+        Args:
+            device: Dispositivo afectado
+            vulnerability: Vulnerabilidad detectada
+            
+        Returns:
+            Objeto Alert creado o None si ya existe
+        """
+        # Verificar si ya existe alerta activa
+        existing = self.db.query(Alert).filter(
+            and_(
+                Alert.device_id == device.id,
+                Alert.vulnerability_id == vulnerability.id,
+                Alert.status.in_([AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED])
+            )
+        ).first()
+        
+        if existing:
+            return None
+        
+        # Mapear severidad de CVE a severidad de alerta
+        severity_map = {
+            "critical": AlertSeverity.CRITICAL,
+            "high": AlertSeverity.HIGH,
+            "medium": AlertSeverity.MEDIUM,
+            "low": AlertSeverity.LOW,
+            "unknown": AlertSeverity.INFO
+        }
+        
+        alert_severity = severity_map.get(vulnerability.severity, AlertSeverity.MEDIUM)
+        comprobada = match_basis == "version"
+        nombre = device.hostname or device.mac_address
+        
+        # Crear alerta
+        alert = Alert(
+            alert_type=AlertType.VULNERABILITY_FOUND,
+            severity=alert_severity,
+            title=(f"{'Vulnerabilidad' if comprobada else 'Posible vulnerabilidad'} "
+                   f"{vulnerability.cve_id} en {nombre}"),
+            description=(
+                f"La falla {vulnerability.cve_id} coincide con el fabricante y el modelo de {nombre} "
+                f"({device.manufacturer} {device.model}).\n"
+                + ("La versión de software del dispositivo está dentro de las afectadas.\n"
+                   if comprobada else
+                   "No se pudo comprobar la versión de software del dispositivo: es una posible "
+                   "coincidencia y puede que no le afecte.\n")
+                + f"\nGravedad publicada (CVSS): {vulnerability.cvss_score} de 10. Mide lo seria que es la "
+                  f"falla en general, no el riesgo en este hogar.\n\n"
+                  f"Descripción (NVD): {(vulnerability.description or '')[:200]}..."
+            ),
+            device_id=device.id,
+            vulnerability_id=vulnerability.id,
+            status=AlertStatus.ACTIVE,
+            acknowledged=False,
+            resolved=False,
+            alert_metadata={
+                "cve_id": vulnerability.cve_id,
+                "cvss_score": vulnerability.cvss_score,
+                "detection_method": "automatic_correlation",
+                "coincidencia": match_basis,
+                "aplicabilidad_comprobada": comprobada
+            }
+        )
+        
+        self.db.add(alert)
+        self.db.commit()
+        self.db.refresh(alert)
+        
+        logger.info(f"Alerta creada: {alert.title}")
+        return alert
+    
+    def get_device_vulnerabilities(
+        self,
+        device_id: int,
+        status: Optional[str] = None
+    ) -> List[DeviceVulnerability]:
+        """
+        Obtiene las vulnerabilidades de un dispositivo
+        
+        Args:
+            device_id: ID del dispositivo
+            status: Filtrar por estado (open, resolved, etc.)
+            
+        Returns:
+            Lista de DeviceVulnerability
+        """
+        query = self.db.query(DeviceVulnerability).filter(
+            DeviceVulnerability.device_id == device_id
+        )
+        
+        if status:
+            # El contrato público del parámetro no cambia: se sigue aceptando el
+            # mismo valor, pero se comprueban también los estados históricos.
+            query = query.filter(DeviceVulnerability.status.in_(status_variants(status)))
+
+        return query.all()
+    
+    def resolve_device_vulnerability(
+        self,
+        device_id: int,
+        vulnerability_id: int,
+        notes: Optional[str] = None
+    ) -> bool:
+        """
+        Marca una vulnerabilidad de dispositivo como resuelta
+        
+        Args:
+            device_id: ID del dispositivo
+            vulnerability_id: ID de la vulnerabilidad
+            notes: Notas sobre la resolución
+            
+        Returns:
+            True si se resolvió exitosamente
+        """
+        device_vuln = self.db.query(DeviceVulnerability).filter(
+            and_(
+                DeviceVulnerability.device_id == device_id,
+                DeviceVulnerability.vulnerability_id == vulnerability_id
+            )
+        ).first()
+        
+        if not device_vuln:
+            logger.warning(f"Vínculo no encontrado: Device {device_id} - Vulnerability {vulnerability_id}")
+            return False
+        
+        device_vuln.status = VulnerabilityStatus.RESOLVED.value  # minúscula
+        device_vuln.resolved_at = datetime.utcnow()
+        
+        if notes:
+            device_vuln.notes = f"{device_vuln.notes}\n\nResolución: {notes}" if device_vuln.notes else f"Resolución: {notes}"
+        
+        self.db.commit()
+        
+        # Actualizar risk score
+        self.device_service.update_device_risk_score(device_id)
+        
+        # Resolver alertas relacionadas
+        alerts = self.db.query(Alert).filter(
+            and_(
+                Alert.device_id == device_id,
+                Alert.vulnerability_id == vulnerability_id,
+                Alert.status != AlertStatus.RESOLVED
+            )
+        ).all()
+        
+        for alert in alerts:
+            alert.status = AlertStatus.RESOLVED
+            alert.resolved = True
+            alert.resolved_at = datetime.utcnow()
+        
+        self.db.commit()
+        
+        logger.info(f"Vulnerabilidad resuelta: Device {device_id} - Vulnerability {vulnerability_id}")
+        return True
+    
+    def get_correlation_statistics(self) -> Dict:
+        """
+        Obtiene estadísticas de correlación
+        
+        Returns:
+            Diccionario con estadísticas
+        """
+        total_links = self.db.query(DeviceVulnerability).count()
+        
+        open_links = self.db.query(DeviceVulnerability).filter(
+            DeviceVulnerability.status.in_(status_variants(VulnerabilityStatus.OPEN))
+        ).count()
+
+        resolved_links = self.db.query(DeviceVulnerability).filter(
+            DeviceVulnerability.status.in_(status_variants(VulnerabilityStatus.RESOLVED))
+        ).count()
+        
+        # Dispositivos con vulnerabilidades
+        devices_with_vulns = self.db.query(DeviceVulnerability.device_id).distinct().count()
+        
+        # Vulnerabilidades más comunes
+        from sqlalchemy import func
+        top_vulnerabilities = self.db.query(
+            Vulnerability.cve_id,
+            Vulnerability.severity,
+            func.count(DeviceVulnerability.id).label('device_count')
+        ).join(
+            DeviceVulnerability,
+            Vulnerability.id == DeviceVulnerability.vulnerability_id
+        ).filter(
+            DeviceVulnerability.status.in_(status_variants(VulnerabilityStatus.OPEN))
+        ).group_by(
+            Vulnerability.id,
+            Vulnerability.cve_id,
+            Vulnerability.severity
+        ).order_by(
+            func.count(DeviceVulnerability.id).desc()
+        ).limit(10).all()
+        
+        return {
+            "total_correlations": total_links,
+            "open_vulnerabilities": open_links,
+            "resolved_vulnerabilities": resolved_links,
+            "devices_affected": devices_with_vulns,
+            "top_vulnerabilities": [
+                {
+                    "cve_id": cve_id,
+                    "severity": severity,
+                    "affected_devices": count
+                }
+                for cve_id, severity, count in top_vulnerabilities
+            ]
+        }

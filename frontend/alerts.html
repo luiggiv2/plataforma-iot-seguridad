@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alertas - Plataforma de Detección IoT</title>
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="css/style.css?v=2">
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="index.html">
+                <i class="fas fa-shield-alt"></i> Plataforma IoT Security
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="index.html">
+                            <i class="fas fa-home"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="devices.html">
+                            <i class="fas fa-microchip"></i> Dispositivos
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="alerts.html">
+                            <i class="fas fa-exclamation-triangle"></i> Alertas
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="vulnerabilities.html">
+                            <i class="fas fa-bug"></i> Vulnerabilidades
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="recommendations.html">
+                            <i class="fas fa-lightbulb"></i> Recomendaciones
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="ml-monitor.html">
+                            <i class="fas fa-brain"></i> Monitoreo ML
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="notifications.html">
+                            <i class="fas fa-bell"></i> Notificaciones
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid mt-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <h1 class="display-4">
+                    <i class="fas fa-exclamation-triangle"></i> Gestión de Alertas
+                </h1>
+                <p class="lead text-muted">Monitoreo y gestión de alertas de seguridad</p>
+            </div>
+        </div>
+
+        <!-- Banner de filtro por dispositivo (deep-link desde dispositivos) -->
+        <div id="deviceFilterBanner"></div>
+
+        <!-- Statistics Cards -->
+        <div class="row mb-4">
+            <div class="col-6 col-md-4 col-xl mb-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted mb-2">Total Alertas</h6>
+                        <h2 class="mb-0" id="totalAlertsCount">--</h2>
+                        <small class="text-muted">Activas en el sistema sin resolver</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-xl mb-3">
+                <div class="card border-0 shadow-sm border-danger h-100">
+                    <div class="card-body">
+                        <h6 class="text-danger mb-2">Críticas</h6>
+                        <h2 class="mb-0 text-danger" id="criticalCount">--</h2>
+                        <small class="text-muted">Requieren atención inmediata</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-xl mb-3">
+                <div class="card border-0 shadow-sm border-warning h-100">
+                    <div class="card-body">
+                        <h6 class="text-warning mb-2">Altas</h6>
+                        <h2 class="mb-0 text-warning" id="highCount">--</h2>
+                        <small class="text-muted">Prioridad alta</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-xl mb-3">
+                <div class="card border-0 shadow-sm border-info h-100">
+                    <div class="card-body">
+                        <h6 class="text-info mb-2">Medias</h6>
+                        <h2 class="mb-0 text-info" id="mediumCount">--</h2>
+                        <small class="text-muted">Prioridad media</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-xl mb-3">
+                <div class="card border-0 shadow-sm border-secondary h-100">
+                    <div class="card-body">
+                        <h6 class="text-secondary mb-2">Bajas</h6>
+                        <h2 class="mb-0 text-secondary" id="lowCount">--</h2>
+                        <small class="text-muted">Prioridad baja</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label">Severidad</label>
+                                <select class="form-select" id="severityFilter">
+                                    <option value="">Todas</option>
+                                    <option value="critical">Crítica</option>
+                                    <option value="high">Alta</option>
+                                    <option value="medium">Media</option>
+                                    <option value="low">Baja</option>
+                                    <option value="info">Info</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Tipo</label>
+                                <select class="form-select" id="typeFilter">
+                                    <option value="">Todos</option>
+                                    <option value="malicious_traffic">Tráfico Malicioso</option>
+                                    <option value="anomaly_detected">Anomalía Detectada</option>
+                                    <option value="vulnerability_found">Vulnerabilidad</option>
+                                    <option value="suspicious_behavior">Comportamiento Sospechoso</option>
+                                    <option value="device_compromised">Dispositivo Comprometido</option>
+                                    <option value="policy_violation">Violación de Política</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Estado</label>
+                                <select class="form-select" id="statusFilter">
+                                    <option value="">Todos</option>
+                                    <option value="active">Activas</option>
+                                    <option value="acknowledged">Reconocidas</option>
+                                    <option value="resolved">Resueltas</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Buscar</label>
+                                <input type="text" class="form-control" id="searchInput" placeholder="Buscar alertas...">
+                            </div>
+                        </div>
+                        <div class="row mt-3">
+                            <div class="col-12">
+                                <button class="btn btn-primary" onclick="applyFilters()">
+                                    <i class="fas fa-filter"></i> Aplicar Filtros
+                                </button>
+                                <button class="btn btn-secondary" onclick="clearFilters()">
+                                    <i class="fas fa-times"></i> Limpiar
+                                </button>
+                                <button class="btn btn-success" onclick="refreshAlerts()">
+                                    <i class="fas fa-sync-alt"></i> Actualizar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alerts List -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-list"></i> Lista de Alertas
+                            <span class="badge bg-secondary" id="alertsCountBadge">0</span>
+                        </h5>
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="form-label mb-0 small text-muted">Por pagina:</label>
+                            <select class="form-select form-select-sm" id="pageSizeSelect" style="width: auto;" onchange="changePageSize()">
+                                <option value="10" selected>10</option>
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="alertsList">
+                            <div class="text-center p-5">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Cargando...</span>
+                                </div>
+                                <p class="mt-3 text-muted">Cargando alertas...</p>
+                            </div>
+                        </div>
+                        <!-- Pagination -->
+                        <div id="paginationControls" class="d-flex justify-content-between align-items-center p-3 border-top">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert Detail Modal -->
+    <div class="modal fade" id="alertDetailModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="fas fa-info-circle"></i> Detalle de Alerta
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="alertDetailContent">
+                    <!-- Content will be loaded dynamically -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="button" class="btn btn-warning" id="btnAcknowledge" onclick="acknowledgeAlert()">
+                        <i class="fas fa-check"></i> Reconocer
+                    </button>
+                    <button type="button" class="btn btn-success" id="btnResolve" onclick="resolveAlert()">
+                        <i class="fas fa-check-double"></i> Resolver
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Custom JS -->
+    <script src="js/config.js?v=7"></script>
+    <script src="js/alerts.js?v=13"></script>
+</body>
+</html>

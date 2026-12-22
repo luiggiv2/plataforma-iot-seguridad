@@ -1,0 +1,217 @@
+# Plataforma de seguridad para redes IoT domésticas
+
+Plataforma de detección de tráfico malicioso y vulnerabilidades en redes IoT domésticas. Extrae flujos de red de una captura, los clasifica con aprendizaje automático en dos niveles, genera alertas y recomienda qué hacer con cada dispositivo. Un panel web muestra los resultados.
+
+Este repositorio incluye el código completo, los modelos ya entrenados (v4-c, corrida `final_v4c_20261130`) y las instrucciones para reproducir el trabajo.
+
+> **Prototipo de uso local.** La API no tiene autenticación ni TLS. No debe exponerse en una red: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
+
+**Índice:** [Contenido](#contenido) · [Cómo funciona](#cómo-funciona) · [Instalación](#instalación) · [Ejecución](#ejecución) · [Enviar tráfico](#enviar-tráfico) · [Cómo reproducir el trabajo](#cómo-reproducir-el-trabajo) · [Limitaciones](#limitaciones-conocidas)
+
+## Contenido
+
+| Carpeta | Qué es |
+|---|---|
+| `backend/` | API REST (FastAPI + SQLAlchemy): detección de dos niveles, alertas, notificaciones, recomendaciones, vulnerabilidades (NVD) e inventario de dispositivos. Incluye las pruebas automáticas y `SEGURIDAD.md`. |
+| `frontend/` | Panel web (HTML + JavaScript + Bootstrap). |
+| `Datasets_IoT/extractor_v4/` | Extractor de flujos (contrato `cicflow_base_v3`), de PCAP o de captura en vivo. Es el mismo que generó los datos de entrenamiento. |
+| `Datasets_IoT/output_v4/runs/final_v4c_20261130/` | Los 10 artefactos que carga la plataforma (27 MB): modelos, calibradores, medianas de imputación, umbrales, clases, contrato y configuración operativa. |
+| `gotham_integration/` | `enviar_flujos_v4.py`, que envía flujos a la plataforma, y `gotham_capture.sh`, que captura con tcpdump. |
+| `base_de_datos/` | Esquema de PostgreSQL (11 tablas, sin datos). |
+
+No se incluyen secretos, capturas de red ni conjuntos de datos.
+
+## Cómo funciona
+
+```
+captura (tcpdump) -> extractor v4 -> emisor (lotes por dispositivo cada 30 s)
+  -> POST /api/traffic/analyze-batch
+       contrato: 68 columnas del extractor + 8 derivadas = 76 características
+       nivel 1: malicioso si Random Forest o LightGBM dan P >= 0,5 (regla OR)
+       nivel 2: familia de ataque (7) o "Ataque desconocido" si la confianza es baja
+       alerta: >= 50 % de flujos maliciosos en el lote y 15 s desde la última del dispositivo
+       recomendación: aislar si >= 50 % del lote es malicioso; si no, monitorear
+  -> panel web y notificaciones (correo y Telegram, opcionales)
+```
+
+**La plataforma recomienda, pero no actúa.** No bloquea ni aísla dispositivos: decide una persona.
+
+El recomendador es una regla y no el DQN por una razón documentada. En la validación cruzada por captura (19 capturas reales, 801 lotes), la regla obtuvo +2,15 bajo la matriz de costos y el DQN v3, −2,38. El DQN v3 no cumplió el criterio de paso.
+
+## Requisitos
+
+- Python 3.12
+- PostgreSQL 15 o posterior
+- `tcpdump`, solo para capturar tráfico en vivo
+- Unos 600 MB de disco para el entorno virtual
+
+## Instalación
+
+```bash
+git clone https://github.com/luiggiv2/plataforma-iot-seguridad.git
+cd plataforma-iot-seguridad/backend
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.lock.txt        # versiones exactas con las que se probó
+
+createdb iot_security                        # o con usuario propio: createuser iot_user -P
+cp .env.example .env                         # editar DATABASE_URL y SECRET_KEY
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # valor para SECRET_KEY
+```
+
+Las tablas se crean al arrancar. Para crearlas a mano, hay dos opciones:
+
+```bash
+python -c "from app.database import init_db; init_db()"
+psql -d iot_security -f ../base_de_datos/esquema_iot_security.sql
+```
+
+`ML_MODELS_BASE_PATH` puede quedar vacío: el backend usa `../Datasets_IoT/output_v4/runs/final_v4c_20261130`.
+
+## Ejecución
+
+```bash
+cd backend && source .venv/bin/activate
+python run_server.py --port 8000   # escucha solo en 127.0.0.1 (valor por defecto)
+```
+
+- Documentación interactiva de la API: <http://127.0.0.1:8000/docs>
+- Estado: `curl http://127.0.0.1:8000/api/ready`. Si todo está bien responde `"status": "ready"`, con la base de datos, los modelos y el recomendador disponibles.
+- Panel web: servirlo con `python -m http.server 8080` desde `frontend/` y abrir <http://localhost:8080>. Abrirlo como archivo (`file://`) no funciona: el backend solo acepta peticiones de los orígenes de `ALLOWED_ORIGINS` (CORS). La URL del backend se configura en `frontend/js/config.js`.
+
+Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de cargarlos. Si alguno no coincide con `backend/app/ml/artifacts_manifest.json` o con la configuración operativa, no carga ninguno.
+
+## Enviar tráfico
+
+1. Registrar el dispositivo, desde el panel o con `POST /api/devices/` y su IP.
+2. Enviar flujos de una de estas formas:
+
+```bash
+cd gotham_integration
+# a) archivo ya extraído por el extractor v4
+python enviar_flujos_v4.py --flujos captura.parquet --auto-dispositivos
+# b) un PCAP (se extrae con el extractor v4; necesita dpkt, incluido en requirements)
+python enviar_flujos_v4.py --pcap captura.pcapng --mapa 192.168.1.20=1
+# c) en vivo
+sudo tcpdump -i en0 -U -w - \
+  | (cd ../Datasets_IoT && python -m extractor_v4 live --stdin --jsonl -o /tmp/vivo) \
+  | python enviar_flujos_v4.py --vivo --auto-dispositivos
+```
+
+La API solo acepta la salida del extractor v4 (`feature_schema_version: "cicflow_base_v3"`). Si recibe columnas de CICFlowMeter o del conversor antiguo, responde 422 y explica por qué: su semántica es distinta.
+
+## Cómo reproducir el trabajo
+
+Hay tres niveles. Los dos primeros se hacen solo con este repositorio; el tercero necesita además los conjuntos de datos públicos.
+
+### Nivel 1. Comprobar los modelos y el código
+
+Con el entorno de [Instalación](#instalación), sin PostgreSQL ni servidor (basta con que exista `.env`; sirven los valores del ejemplo):
+
+```bash
+cd backend
+cp -n .env.example .env
+pytest tests --ignore=tests/manual_tests.py --ignore=tests/test_integration.py
+```
+
+Una de las pruebas (`test_unit_predictor_v4.py`) comprueba que la plataforma toma las mismas decisiones que la ruta de entrenamiento sobre 1.063 flujos de referencia. Más detalles en [`backend/tests/README.md`](backend/tests/README.md).
+
+### Nivel 2. Analizar una captura propia o pública
+
+1. Instalar y arrancar la plataforma.
+2. Extraer los flujos de un PCAP:
+
+   ```bash
+   cd Datasets_IoT
+   python -m extractor_v4 extract -i captura.pcap -o salida/
+   ```
+
+3. Enviarlos con `gotham_integration/enviar_flujos_v4.py` ([Enviar tráfico](#enviar-tráfico)) y ver el resultado en el panel.
+
+La extracción debe hacerse con los parámetros por defecto. Los modelos se entrenaron con ellos, y cambiarlos altera las características.
+
+### Nivel 3. Repetir el entrenamiento
+
+El código de etiquetado y entrenamiento no está en este repositorio. Esta sección describe el proceso y sus parámetros para poder repetirlo.
+
+**1. Descargar los conjuntos públicos**, de sus páginas oficiales y respetando sus condiciones de uso.
+
+| Conjunto | Uso | Formato de partida |
+|---|---|---|
+| [CICIoT2023](https://doi.org/10.3390/s23135941) | Entrenamiento | PCAP |
+| [IoT-23](https://doi.org/10.5281/zenodo.4743746) | Entrenamiento | PCAP y `conn.log.labeled` |
+| [CIC-UNSW-NB15](https://doi.org/10.1109/PST62714.2024.10788064) | Entrenamiento | CSV de CICFlowMeter |
+| Edge-IIoTset y CIC-ToN-IoT | Solo validación externa, nunca entrenamiento | |
+
+**2. Extraer los flujos** de cada PCAP con `extractor_v4`.
+
+**3. Corregir las etiquetas.**
+- *IoT-23:* cruzar cada flujo con el `conn.log.labeled` de Zeek por 5-tupla y tiempo.
+- *CICIoT2023:* un flujo es ataque si lo origina una de las 7 MAC atacantes del laboratorio que documenta el conjunto.
+- Los flujos que quedan sin etiqueta se excluyen (0,7 % en CICIoT2023 y 3,9 % en IoT-23).
+
+**4. Preparar las características.** Son 76: las 68 del extractor que figuran en `contract.json` y 8 derivadas, cuyas fórmulas están en `backend/app/services/feature_contract_v4.py`. No se usan direcciones IP ni puertos.
+
+**5. Partir por grupos, 70/15/15.** Cada grupo va entero a una sola partición (semilla 20261115), para que no haya flujos de una misma captura a ambos lados.
+
+| Conjunto | Un grupo es |
+|---|---|
+| CICIoT2023 | un PCAP y una ventana de 5 minutos |
+| IoT-23 | una captura |
+| CIC-UNSW-NB15 | una sesión y una ventana de 15 minutos |
+
+**6. Muestrear.** Se agrupan los vectores idénticos, con su conteo como peso (`log1p`, tope 100), y se muestrean por cuotas: semilla 42, mitad benignos y desbalance máximo de 4 a 1. Resultado: 925.767 vectores de entrenamiento y 232.365 de validación. La prueba no se muestrea: 5.095.647 vectores, que representan 79,3 M flujos.
+
+**7. Entrenar** (semilla 42; Python 3.13, scikit-learn 1.7.2 y LightGBM 4.6.0).
+
+| Modelo | Parámetros principales |
+|---|---|
+| Nivel 1, LightGBM | `num_leaves=127`, `learning_rate=0.05`, `min_data_in_leaf=100`, `feature_fraction=0.8`, `bagging_fraction=0.8`, `lambda_l2=1`, máximo 2.000 iteraciones |
+| Nivel 1, Random Forest | 200 árboles, `max_samples=200000`, `min_samples_leaf=5`, `max_features="sqrt"`, `max_depth=30` |
+| Nivel 1, Isolation Forest (solo informa) | 200 árboles, `max_samples=4096`, FPR objetivo 5 % |
+| Nivel 2, LightGBM de 7 familias | `num_leaves=63`, `learning_rate=0.05`, `min_data_in_leaf=50`, el resto como en el nivel 1, máximo 1.500 iteraciones |
+
+El número de iteraciones de LightGBM se elige con validación cruzada por grupos (3 particiones) dentro del entrenamiento. El nivel 2 se calibra con regresión isotónica por clase.
+
+**8. Fijar la configuración y evaluar una sola vez.** Umbrales y regla de decisión se eligen en validación, antes de abrir la prueba.
+
+| Conjunto | F1-macro, nivel 1 | FPR | FNR |
+|---|---|---|---|
+| CIC-UNSW-NB15 (prueba) | 0,842 | 0,028 | 0,001 |
+| CICIoT2023 (prueba) | 0,564 | 0,001 | 0,072 |
+| IoT-23 (prueba) | 0,906 | 0,029 | 0,015 |
+| **Media de la prueba** | **0,771** | **0,020** | **0,029** |
+| Edge-IIoTset (externa) | 0,113 | 0,990 | 0,291 |
+| CIC-ToN-IoT (externa) | 0,412 | 0,564 | 0,443 |
+
+El nivel 2 obtiene un F1-macro medio de 0,532 en la prueba.
+
+## Verificación hecha (11-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| Batería completa, con un entorno limpio instalado con `requirements.lock.txt` | 427 aprobadas, 3 omitidas (las 3 de GothAM, que necesitan los datos extraídos, no incluidos aquí) |
+| Equivalencia con la ruta de entrenamiento (`tests/test_unit_predictor_v4.py`, 1.063 flujos reales del extractor v4) | Decisiones idénticas: regla OR, familia, rechazo e Isolation Forest. Probabilidades iguales hasta 1e-12. |
+| Integración con servidor real y PostgreSQL (`tests/test_integration.py`) | 21 aprobadas, 1 omitida |
+| Reproducción de 4 capturas de GothAM con el emisor (276.709 flujos, 531 lotes) | 531 lotes con HTTP 200. Latencia de la API por lote: mediana 25 ms, p95 0,64 s, máximo 0,96 s (lotes de 10.000 flujos). Unos 136 ms por cada 1.000 flujos. |
+| Latencia estimada de captura a alerta, por simulación sobre las 16 capturas de GothAM con las reglas de cierre del extractor, el volcado de 5 s, la ventana de 30 s y el tiempo de API medido | Hubo alerta en 7 de las 9 capturas de ataque, con mediana de 30 s (hasta 60 s según la fase de la ventana). Los flujos que cierran por inactividad (UDP, escaneos, C&C) suman 120 s. No hubo alerta en la fuerza bruta MQTT (Metasploit) ni en la inundación UDP de Mirai: el detector marcó el 0,06 % y el 0,5 % de sus flujos, y ningún lote pasó del 9 %. En 4,65 h de tráfico benigno del laboratorio hubo 1 alerta falsa. |
+
+Las pruebas se ejecutan así:
+
+```bash
+cd backend && pytest tests --ignore=tests/manual_tests.py --ignore=tests/test_integration.py
+# integración, con el servidor en marcha:
+IOT_TEST_BASE_URL=http://127.0.0.1:8000 pytest tests/test_integration.py
+```
+
+## Limitaciones conocidas
+
+- El detector se evaluó en el test de los conjuntos públicos: FPR 1,95 % y FNR 2,9 %. En redes no vistas generaliza mal: FPR de 0,99 en Edge-IIoTset y de 0,56 en CIC-ToN-IoT.
+- **Uso local.** La API no exige autenticación (el JWT está declarado pero no se aplica), no hay roles y no usa TLS. Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que habría que cumplir antes de exponerla en red; todo eso queda como trabajo futuro.
+- **No se ejecutan acciones sobre la red.** La plataforma solo recomienda, con la regla del umbral. Las rutas `/api/devices/{id}/block|unblock`, que solo marcaban el inventario, responden 403 (`DEVICE_BLOCK_ENDPOINTS_ENABLED=false`). El bloqueo con aprobación humana queda como trabajo futuro.
+- **Vulnerabilidades.** La correlación con CVE indica si la aplicabilidad está comprobada (fabricante, modelo y versión de software dentro del rango afectado) o es solo una posible coincidencia. En el segundo caso el panel dice "Posible vulnerabilidad" y "Dispositivos posiblemente afectados". No se comprueba el hardware. El puntaje CVSS se presenta como gravedad general de la falla, no como riesgo en el hogar.
+
+## Datos y referencias
+
+- Neto, E. C. P., Dadkhah, S., Ferreira, R., Zohourian, A., Lu, R., & Ghorbani, A. A. (2023). CICIoT2023: A Real-Time Dataset and Benchmark for Large-Scale Attacks in IoT Environment. *Sensors*, *23*(13), 5941. https://doi.org/10.3390/s23135941
+- Garcia, S., Parmisano, A., & Erquiaga, M. J. (2020). *IoT-23: A labeled dataset with malicious and benign IoT network traffic* [Dataset]. Zenodo. https://doi.org/10.5281/zenodo.4743746
+- Mohammadian, H., Lashkari, A. H., & Ghorbani, A. A. (2024). *Poisoning and Evasion: Deep Learning-Based NIDS under Adversarial Attacks* (CIC-UNSW-NB15). https://doi.org/10.1109/PST62714.2024.10788064

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoreo ML - Plataforma de Detección IoT</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="css/style.css?v=2">
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="index.html">
+                <i class="fas fa-shield-alt me-2"></i>Plataforma IoT Security
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="index.html">
+                            <i class="fas fa-home"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="devices.html">
+                            <i class="fas fa-microchip"></i> Dispositivos
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="alerts.html">
+                            <i class="fas fa-exclamation-triangle"></i> Alertas
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="vulnerabilities.html">
+                            <i class="fas fa-bug"></i> Vulnerabilidades
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="recommendations.html">
+                            <i class="fas fa-lightbulb"></i> Recomendaciones
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="ml-monitor.html">
+                            <i class="fas fa-brain"></i> Monitoreo ML
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="notifications.html">
+                            <i class="fas fa-bell"></i> Notificaciones
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid mt-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-12 d-flex justify-content-between align-items-center flex-wrap">
+                <div>
+                    <h1 class="display-4">
+                        <i class="fas fa-brain"></i> Monitoreo de Análisis ML
+                    </h1>
+                    <p class="lead text-muted">Todo el tráfico recibido por la plataforma y analizado por los modelos de Machine Learning</p>
+                </div>
+                <div class="text-end">
+                    <small class="text-muted d-block">
+                        <i class="fas fa-sync-alt me-1"></i>Última actualización: <span id="updateTime">--/--/---- --:--:--</span>
+                    </small>
+                    <small class="text-muted d-block mt-1" id="modelsStatus"></small>
+                </div>
+            </div>
+        </div>
+
+        <!-- ML Traffic Analysis Metrics -->
+        <div class="row mb-4">
+            <div class="col-md mb-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+                    <div class="card-body">
+                        <h6 class="text-muted mb-2">Flujos Analizados</h6>
+                        <h2 class="mb-0" id="totalAnalyzed">--</h2>
+                        <small class="text-muted">Total acumulado</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md mb-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-danger">
+                    <div class="card-body">
+                        <h6 class="text-muted mb-2">Maliciosos Detectados</h6>
+                        <h2 class="mb-0 text-danger" id="maliciousDetected">--</h2>
+                        <small class="text-muted">
+                            Total: <span id="detectionRate">--</span>%
+                        </small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md mb-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                    <div class="card-body">
+                        <h6 class="text-muted mb-2">Benignos Detectados</h6>
+                        <h2 class="mb-0 text-success" id="benignCount">--</h2>
+                        <small class="text-muted">
+                            Total: <span id="benignRate">--</span>%
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Timeline + Attack Types -->
+        <div class="row mb-4">
+            <div class="col-lg-8 mb-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <h5 class="mb-0">
+                            <i class="fas fa-wave-square"></i> Actividad de Análisis ML
+                        </h5>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-light text-muted" id="trafficPanelWindow"></span>
+                            <label for="panelWindowSelect" class="form-label mb-0 small text-muted">Ventana</label>
+                            <select id="panelWindowSelect" class="form-select form-select-sm" style="width: auto;" onchange="changePanelWindow()">
+                                <option value="auto" selected>Auto</option>
+                                <option value="24">Últimas 24 horas</option>
+                                <option value="168">Últimos 7 días</option>
+                                <option value="720">Últimos 30 días</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div style="position: relative; height: 320px;">
+                            <canvas id="trafficTimelineChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4 mb-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-crosshairs"></i> Tipos de Ataque
+                        </h5>
+                        <span class="badge bg-light text-muted" id="attackTypesWindow"></span>
+                    </div>
+                    <div class="card-body">
+                        <div style="position: relative; height: 320px;">
+                            <canvas id="attackTypesChart"></canvas>
+                            <div id="attackTypesEmpty" class="position-absolute top-50 start-50 translate-middle text-center text-muted" style="display: none;">
+                                <i class="fas fa-check-circle fa-2x mb-2 d-block"></i>
+                                Sin detecciones maliciosas en esta ventana
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Detections -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-radiation"></i> Últimas Detecciones Maliciosas
+                        </h5>
+                        <span class="badge bg-danger" id="recentDetectionsCount">--</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Fecha/Hora</th>
+                                        <th>Dispositivo</th>
+                                        <th>Tipo de Ataque</th>
+                                        <th class="text-center">Flujos</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentDetectionsBody">
+                                    <tr>
+                                        <td colspan="4" class="text-center text-muted p-4">Cargando...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Config -->
+    <script src="js/config.js?v=7"></script>
+
+    <!-- Custom JS -->
+    <script src="js/ml-monitor.js?v=8"></script>
+</body>
+</html>

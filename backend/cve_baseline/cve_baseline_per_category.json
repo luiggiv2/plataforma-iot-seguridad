@@ -1,0 +1,106 @@
+{
+  "ip camera": {
+    "label": "Cámara IP / videovigilancia",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 71,
+        "fetched": 71
+      },
+      "HIGH": {
+        "total": 90,
+        "fetched": 90
+      }
+    }
+  },
+  "smart home": {
+    "label": "Hub / ecosistema smart home",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 12,
+        "fetched": 12
+      },
+      "HIGH": {
+        "total": 14,
+        "fetched": 14
+      }
+    }
+  },
+  "smart lock": {
+    "label": "Cerradura inteligente",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 0,
+        "fetched": 0
+      },
+      "HIGH": {
+        "total": 9,
+        "fetched": 9
+      }
+    }
+  },
+  "smart tv": {
+    "label": "Smart TV",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 6,
+        "fetched": 6
+      },
+      "HIGH": {
+        "total": 9,
+        "fetched": 9
+      }
+    }
+  },
+  "smart speaker": {
+    "label": "Altavoz inteligente",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 0,
+        "fetched": 0
+      },
+      "HIGH": {
+        "total": 3,
+        "fetched": 3
+      }
+    }
+  },
+  "wireless router": {
+    "label": "Router / gateway doméstico",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 37,
+        "fetched": 37
+      },
+      "HIGH": {
+        "total": 59,
+        "fetched": 59
+      }
+    }
+  },
+  "smart thermostat": {
+    "label": "Termostato inteligente",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 0,
+        "fetched": 0
+      },
+      "HIGH": {
+        "total": 0,
+        "fetched": 0
+      }
+    }
+  },
+  "smart plug": {
+    "label": "Enchufe / interruptor inteligente",
+    "by_severity": {
+      "CRITICAL": {
+        "total": 9,
+        "fetched": 9
+      },
+      "HIGH": {
+        "total": 17,
+        "fetched": 17
+      }
+    }
+  }
+}

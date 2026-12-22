@@ -1,0 +1,385 @@
+{
+  "generated_at": "2026-06-26T16:38:41.654629+00:00",
+  "methodology": "Consulta a NVD API 2.0 por keyword de categoría IoT doméstico, filtrada a severidad CVSS v3 CRITICAL y HIGH. 'total' por categoría = totalResults de NVD (magnitud de exposición). Estadísticas agregadas calculadas sobre el conjunto ÚNICO deduplicado de CVEs recolectadas (muestra de hasta 1000 por consulta). El emparejamiento por keyword es aproximado (limitación reconocida).",
+  "categories": [
+    "Cámara IP / videovigilancia",
+    "Hub / ecosistema smart home",
+    "Cerradura inteligente",
+    "Smart TV",
+    "Altavoz inteligente",
+    "Router / gateway doméstico",
+    "Termostato inteligente",
+    "Enchufe / interruptor inteligente"
+  ],
+  "severities": [
+    "CRITICAL",
+    "HIGH"
+  ],
+  "total_requests": 16,
+  "unique_cves_collected": 335,
+  "severity_distribution": {
+    "critical": {
+      "count": 125,
+      "percentage": 37.3
+    },
+    "high": {
+      "count": 198,
+      "percentage": 59.1
+    },
+    "medium": {
+      "count": 11,
+      "percentage": 3.3
+    },
+    "low": {
+      "count": 1,
+      "percentage": 0.3
+    },
+    "unknown": {
+      "count": 0,
+      "percentage": 0.0
+    }
+  },
+  "cvss_stats": {
+    "average": 8.55,
+    "median": 8.8,
+    "max": 10.0
+  },
+  "top_cwes": [
+    {
+      "cwe_id": "CWE-78",
+      "count": 48
+    },
+    {
+      "cwe_id": "CWE-787",
+      "count": 32
+    },
+    {
+      "cwe_id": "CWE-287",
+      "count": 29
+    },
+    {
+      "cwe_id": "CWE-77",
+      "count": 28
+    },
+    {
+      "cwe_id": "CWE-119",
+      "count": 27
+    },
+    {
+      "cwe_id": "CWE-352",
+      "count": 26
+    },
+    {
+      "cwe_id": "CWE-798",
+      "count": 21
+    },
+    {
+      "cwe_id": "CWE-20",
+      "count": 20
+    },
+    {
+      "cwe_id": "CWE-121",
+      "count": 19
+    },
+    {
+      "cwe_id": "CWE-200",
+      "count": 17
+    }
+  ],
+  "top_vendors": [
+    {
+      "vendor": "dlink",
+      "cve_count": 24
+    },
+    {
+      "vendor": "cisco",
+      "cve_count": 21
+    },
+    {
+      "vendor": "bosch",
+      "cve_count": 12
+    },
+    {
+      "vendor": "elecom",
+      "cve_count": 11
+    },
+    {
+      "vendor": "zavio",
+      "cve_count": 9
+    },
+    {
+      "vendor": "geutebrueck",
+      "cve_count": 8
+    },
+    {
+      "vendor": "axis",
+      "cve_count": 8
+    },
+    {
+      "vendor": "vivotek",
+      "cve_count": 8
+    },
+    {
+      "vendor": "sony",
+      "cve_count": 6
+    },
+    {
+      "vendor": "tp-link",
+      "cve_count": 6
+    }
+  ],
+  "top_products": [
+    {
+      "product": "cisco:rv130w_firmware",
+      "cve_count": 9
+    },
+    {
+      "product": "cisco:rv215w_firmware",
+      "cve_count": 9
+    },
+    {
+      "product": "axis:m1033-w_firmware",
+      "cve_count": 8
+    },
+    {
+      "product": "cisco:rv110w_firmware",
+      "cve_count": 8
+    },
+    {
+      "product": "axis:a1001_firmware",
+      "cve_count": 7
+    },
+    {
+      "product": "axis:a8004-v_firmware",
+      "cve_count": 7
+    },
+    {
+      "product": "axis:a8105-e_firmware",
+      "cve_count": 7
+    },
+    {
+      "product": "axis:a9161_firmware",
+      "cve_count": 7
+    },
+    {
+      "product": "axis:a9188_firmware",
+      "cve_count": 7
+    },
+    {
+      "product": "axis:a9188-v_firmware",
+      "cve_count": 7
+    }
+  ],
+  "exposure_by_category": [
+    {
+      "category": "Cámara IP / videovigilancia",
+      "keyword": "ip camera",
+      "critical": 71,
+      "high": 90,
+      "total": 161
+    },
+    {
+      "category": "Router / gateway doméstico",
+      "keyword": "wireless router",
+      "critical": 37,
+      "high": 59,
+      "total": 96
+    },
+    {
+      "category": "Hub / ecosistema smart home",
+      "keyword": "smart home",
+      "critical": 12,
+      "high": 14,
+      "total": 26
+    },
+    {
+      "category": "Enchufe / interruptor inteligente",
+      "keyword": "smart plug",
+      "critical": 9,
+      "high": 17,
+      "total": 26
+    },
+    {
+      "category": "Smart TV",
+      "keyword": "smart tv",
+      "critical": 6,
+      "high": 9,
+      "total": 15
+    },
+    {
+      "category": "Cerradura inteligente",
+      "keyword": "smart lock",
+      "critical": 0,
+      "high": 9,
+      "total": 9
+    },
+    {
+      "category": "Altavoz inteligente",
+      "keyword": "smart speaker",
+      "critical": 0,
+      "high": 3,
+      "total": 3
+    },
+    {
+      "category": "Termostato inteligente",
+      "keyword": "smart thermostat",
+      "critical": 0,
+      "high": 0,
+      "total": 0
+    }
+  ],
+  "representative_cves": [
+    {
+      "cve_id": "CVE-2020-6769",
+      "severity": "critical",
+      "cvss_score": 10.0,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-306",
+        "CWE-306"
+      ],
+      "description": "Missing Authentication for Critical Function in the Bosch Video Streaming Gateway (VSG) allows an unauthenticated remote attacker to retrieve and set arbitrary configuration data of the Video Streaming Gateway. A successful attack can impac"
+    },
+    {
+      "cve_id": "CVE-2023-6248",
+      "severity": "critical",
+      "cvss_score": 10.0,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-94",
+        "CWE-200",
+        "CWE-287",
+        "CWE-319"
+      ],
+      "description": "The Syrus4 IoT gateway utilizes an unsecured MQTT server to download and execute arbitrary commands, allowing a remote unauthenticated attacker to execute code on any Syrus4 device connected to the cloud service. The MQTT server also leaks "
+    },
+    {
+      "cve_id": "CVE-2022-24796",
+      "severity": "critical",
+      "cvss_score": 10.0,
+      "category": "Hub / ecosistema smart home",
+      "cwe_ids": [
+        "CWE-78"
+      ],
+      "description": "RaspberryMatic is a free and open-source operating system for running a cloud-free smart-home using the homematicIP / HomeMatic hardware line of IoT devices. A Remote Code Execution (RCE) vulnerability in the file upload facility of the Web"
+    },
+    {
+      "cve_id": "CVE-2018-6692",
+      "severity": "critical",
+      "cvss_score": 10.0,
+      "category": "Enchufe / interruptor inteligente",
+      "cwe_ids": [
+        "CWE-787"
+      ],
+      "description": "Stack-based Buffer Overflow vulnerability in libUPnPHndlr.so in Belkin Wemo Insight Smart Plug allows remote attackers to bypass local security protection via a crafted HTTP post packet."
+    },
+    {
+      "cve_id": "CVE-2016-9155",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-284"
+      ],
+      "description": "The following SIEMENS branded IP Camera Models CCMW3025, CVMW3025-IR, CFMW3025 prior to version 1.41_SP18_S1; CCPW3025, CCPW5025 prior to version 0.1.73_S1; CCMD3025-DN18 prior to version v1.394_S1; CCID1445-DN18, CCID1445-DN28, CCID1145-DN"
+    },
+    {
+      "cve_id": "CVE-2017-5674",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-200"
+      ],
+      "description": "A vulnerability in a custom-built GoAhead web server used on Foscam, Vstarcam, and multiple white-label IP camera models allows an attacker to craft a malformed HTTP (\"GET system.ini HTTP/1.1\\n\\n\" - note the lack of \"/\" in the path field of"
+    },
+    {
+      "cve_id": "CVE-2017-7462",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-22",
+        "CWE-798"
+      ],
+      "description": "Intellinet NFC-30ir IP Camera has a vendor backdoor that can allow a remote attacker access to a vendor-supplied CGI script in the web directory."
+    },
+    {
+      "cve_id": "CVE-2017-8224",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-798"
+      ],
+      "description": "Wireless IP Camera (P2P) WIFICAM devices have a backdoor root account that can be accessed with TELNET."
+    },
+    {
+      "cve_id": "CVE-2017-8225",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-522"
+      ],
+      "description": "On Wireless IP Camera (P2P) WIFICAM devices, access to .ini files (containing credentials) is not correctly checked. An attacker can bypass authentication by providing an empty loginuse parameter and an empty loginpas parameter in the URI."
+    },
+    {
+      "cve_id": "CVE-2017-5173",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-78",
+        "CWE-78"
+      ],
+      "description": "An Improper Neutralization of Special Elements (in an OS command) issue was discovered in Geutebruck IP Camera G-Cam/EFD-2250 Version 1.11.0.12. An improper neutralization of special elements vulnerability has been identified. If special el"
+    },
+    {
+      "cve_id": "CVE-2017-5174",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-288"
+      ],
+      "description": "An Authentication Bypass issue was discovered in Geutebruck IP Camera G-Cam/EFD-2250 Version 1.11.0.12. An authentication bypass vulnerability has been identified. The existing file system architecture could allow attackers to bypass the ac"
+    },
+    {
+      "cve_id": "CVE-2017-16566",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-287"
+      ],
+      "description": "On Jooan IP Camera A5 2.3.36 devices, an insecure FTP server does not require authentication, which allows remote attackers to read or replace core system files including those used for authentication (such as passwd and shadow). This can b"
+    },
+    {
+      "cve_id": "CVE-2017-9315",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [],
+      "description": "Customer of Dahua IP camera or IP PTZ could submit relevant device information to receive a time limited temporary password from Dahua authorized dealer to reset the admin password. The algorithm used in this mechanism is potentially at ris"
+    },
+    {
+      "cve_id": "CVE-2017-17761",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [],
+      "description": "An issue was discovered on Ichano AtHome IP Camera devices. The device runs the \"noodles\" binary - a service on port 1300 that allows a remote (LAN) unauthenticated user to run arbitrary commands. This binary requires the \"system\" XML eleme"
+    },
+    {
+      "cve_id": "CVE-2017-16725",
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "category": "Cámara IP / videovigilancia",
+      "cwe_ids": [
+        "CWE-119"
+      ],
+      "description": "A Stack-based Buffer Overflow issue was discovered in Xiongmai Technology IP Cameras and DVRs using the NetSurveillance Web interface. The stack-based buffer overflow vulnerability has been identified, which may allow an attacker to execute"
+    }
+  ]
+}
