@@ -3,6 +3,7 @@
 
     python simular_ataque.py               # tráfico normal, un ataque que se repite y otro distinto
     python simular_ataque.py --repetir     # repite el último, para ver qué pasa tras responder
+    python simular_ataque.py --intenso     # lo mismo, pero mucho más fuerte: avisa aunque sea «falsa alarma»
     python simular.py --borrar             # quita los aparatos simulados, sus alertas y su tráfico
 
 Envía a la plataforma características de conexiones ya grabadas (muestras_ataque.json), y
@@ -44,9 +45,9 @@ def buscar_camara(p: Plataforma) -> int:
     return n if n is not None else sys.exit("No se pudo crear la cámara simulada.")
 
 
-def lote(muestras: dict, tipo: str) -> list[dict]:
+def lote(muestras: dict, tipo: str, veces: int = 1) -> list[dict]:
     """20 conexiones del tipo pedido y 5 normales, como en una red de verdad."""
-    filas = muestras[tipo] + (muestras["normal"][:5] if tipo != "normal" else [])
+    filas = muestras[tipo] * veces + (muestras["normal"][:5] if tipo != "normal" else [])
     return [dict(zip(muestras["columnas"], f)) for f in filas]
 
 
@@ -56,20 +57,21 @@ def main() -> None:
     a.add_argument("--pausa", type=float, default=16.0,
                    help="segundos entre envíos (16; la plataforma junta lo que llega en menos de 15)")
     a.add_argument("--repetir", action="store_true", help="envía solo el último ataque, una vez")
+    a.add_argument("--intenso", action="store_true", help="como --repetir, con el triple de conexiones")
     o = a.parse_args()
     p = Plataforma(o.api, clave_captura())
     muestras = json.loads(Path(__file__).with_name("muestras_ataque.json").read_text())
     n = buscar_camara(p)
 
     pasos = [("Actividad que el detector no sabe clasificar", "raro")]
-    if not o.repetir:
+    if not (o.repetir or o.intenso):
         pasos = [("Tráfico normal", "normal")] + [("Ataque de saturación", "saturacion")] * 3 + pasos
         print(f"Tarda alrededor de {round(o.pausa * (len(pasos) - 1))} segundos. Abre la página «Alertas».", flush=True)
     for i, (nombre, tipo) in enumerate(pasos):
         if i:
             time.sleep(o.pausa)
         r = pedir(p, "POST", "/traffic/analyze-batch", json={
-            "flows": lote(muestras, tipo), "device_id": n, "feature_schema_version": "cicflow_base_v3"})
+            "flows": lote(muestras, tipo, 3 if o.intenso else 1), "device_id": n, "feature_schema_version": "cicflow_base_v3"})
         s, al = r["summary"], r["alert"]
         if al is None:
             motivo = r["alert_suppressed"] or "sin alerta"

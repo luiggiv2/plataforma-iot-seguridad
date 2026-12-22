@@ -218,8 +218,9 @@ def get_alert_details(
         if not alert:
             raise HTTPException(status_code=404, detail=f"Alerta {alert_id} no encontrada")
         
-        return format_alert_detail(alert)
-        
+        hasta = incidentes.silencio_de(db, alert)
+        return {**format_alert_detail(alert), "quiet_until": hasta.isoformat() if hasta else None}
+
     except HTTPException:
         raise
     except Exception as e:
@@ -355,7 +356,9 @@ def judge_alert(
                alert_id=alert.id, respuesta=respuesta.verdict)
         db.commit()
         db.refresh(alert)
-        return {"message": "Respuesta guardada", "alert": format_alert_summary(alert)}
+        hasta = incidentes.silencio_de(db, alert)
+        return {"message": "Respuesta guardada", "alert": format_alert_summary(alert),
+                "quiet_until": hasta.isoformat() if hasta else None}
 
     except HTTPException:
         raise

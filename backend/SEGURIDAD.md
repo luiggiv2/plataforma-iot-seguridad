@@ -28,7 +28,7 @@ Lo que sí tiene:
 - **Protección frente a otras páginas web:** se comprueba el origen en cada cambio y solo se atienden los nombres de `ALLOWED_HOSTS`, el nombre `.local` del equipo y direcciones IP.
 - **Límites:** 600 peticiones por minuto y equipo (`RATE_LIMIT_PER_MINUTE`), con un cupo aparte para el programa de captura; 1 MB por petición y 32 MB por lote de tráfico, que es lo que cabe en 10.000 flujos con margen. El tamaño se comprueba antes de leer la petición, pero la contraseña o la clave, después: alguien sin acceso todavía puede enviar peticiones de hasta 32 MB, dentro de su cupo.
 - **Borrado automático:** tráfico a los 90 días; alertas cerradas e historial al año (`app/tasks/retencion.py`). No alcanza a los archivos de `logs/` ni a las copias que haga cada uno.
-- **Falsas alarmas con límite:** marcar una silencia solo ese tipo de ataque, en ese aparato y durante 24 horas, y las repeticiones quedan anotadas. Es un riesgo aceptado: un ataque real del mismo tipo en ese plazo no avisaría.
+- **Falsas alarmas con límite** de tiempo y de intensidad (sección 3).
 - **Historial de cambios,** visible en «Cuenta»: entradas, intentos frenados, contraseñas, dispositivos, alertas y recomendaciones, con la cuenta y el equipo. Una prueba falla si se añade una ruta que cambia algo y no se anota. La plataforma no ofrece forma de editarlo, pero quien tenga acceso a la base de datos sí podría.
 - **Content-Security-Policy:** el navegador solo ejecuta los archivos de la plataforma. Las bibliotecas web están en `frontend/lib`, así que el panel no carga nada de internet.
 - **Clave propia del programa de captura,** que solo sirve para enviar tráfico y aparatos detectados, consultar los dispositivos y borrar los simulados. En la base se guarda su huella, no la clave.
@@ -75,6 +75,21 @@ Lo que sí tiene:
   - Las versiones se comparan por partes numéricas: 1.10 es mayor que 1.9.
   - No se comprueba el hardware.
 - **CVSS no es riesgo.** El panel aclara que el puntaje CVSS mide lo seria que es la falla en general. El riesgo en un hogar depende de la versión instalada y de la exposición del aparato.
+
+### Silencio tras una falsa alarma
+
+Callar un aviso puede ocultar un ataque, así que la regla se midió con `backend/calibrar_silencio.py`: 8 capturas de dos casas sin ataques y 7 ataques de laboratorio (GothAM). Se eligió con la casa A y se comprobó con la casa B.
+
+| Regla | Avisos repetidos (A y B) | Ataques intensos que avisan | Ataques leves que avisan |
+|---|---|---|---|
+| Sin silencio | 171 y 39 | 28/28 y 4/4 | 64/64 y 10/10 |
+| Callar todo 24 h (primera versión) | 0 y 0 | 0/28 y 0/4 | 0/64 y 0/10 |
+| **Elegida:** avisa si supera el doble, y más de 3 conexiones; 1, 8 y 24 h | 6 y 0 | 27/28 y 4/4 | 0/64 y 0/10 |
+
+«Intenso» es llegar a 10 conexiones sospechosas en 30 segundos. Cada caso es una falsa alarma real cruzada con un ataque del mismo tipo.
+
+- **Riesgo que queda:** un ataque de pocas conexiones (una inyección, por ejemplo) no se distingue por intensidad de una falsa alarma. No avisa hasta que acaba el silencio, y por eso el primero dura solo 1 hora. Queda anotado en la alerta.
+- **Límites de la medida:** solo hay dos ataques intensos (Mirai y Slowloris) y los casos no son independientes. La captura más larga dura 104 minutos, así que los plazos de 8 y 24 horas son un criterio de prudencia, no un resultado.
 
 ## 4. Lista de comprobación antes de abrirla fuera de casa
 

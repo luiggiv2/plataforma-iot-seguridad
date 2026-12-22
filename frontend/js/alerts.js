@@ -192,7 +192,7 @@ function contarRepeticiones(alert) {
     return `
             <div class="mb-3">
                 <strong>Ha pasado ${n} veces.</strong> Empezó ${haceDesde(alert.created_at)} y la última fue ${haceDesde(alert.last_seen)}.
-                ${despues ? `<div class="small text-muted">${despues} de ellas después de marcarla como falsa alarma: se anotan aquí sin volver a avisar durante un día.</div>` : ''}
+                ${despues ? `<div class="small text-muted">${despues} de ellas después de marcarla como falsa alarma: se anotaron aquí sin volver a avisar.</div>` : ''}
             </div>`;
 }
 
@@ -202,13 +202,29 @@ const RESPUESTAS = {
     unsure: ['No lo sé', 'outline-secondary', 'Queda abierta y sigue contando.'],
 };
 
+const horaDe = fecha => parseApiDate(fecha).toLocaleString('es', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+const avisoDeSilencio = fecha => fecha
+    ? ` No volverá a avisar de lo mismo hasta el ${horaDe(fecha)}, salvo que sea más del doble de intenso.` : '';
+
+// Ya se había respondido «falsa alarma» a lo mismo
+function contarFalsasAntes(alert) {
+    const f = (alert.metadata || {}).falsas_antes;
+    if (!f) return '';
+    return `
+            <div class="alert alert-${f.mas_intenso ? 'warning' : 'light border'} small">
+                ${f.mas_intenso
+                    ? 'Ya marcaste algo parecido como falsa alarma, pero ahora es más del doble de intenso. Míralo de nuevo.'
+                    : 'Ya marcaste lo mismo como falsa alarma y ha vuelto a pasar. Si sigue siendo normal, confírmalo: cada vez tardará más en volver a avisar, hasta un día.'}
+            </div>`;
+}
+
 function preguntarQueFue(alert) {
     if (!alert.can_judge) return '';
     const dada = RESPUESTAS[alert.verdict];
     return `
             <div class="p-3 border rounded mb-3">
                 <div class="fw-semibold mb-1">¿Qué fue?</div>
-                ${dada ? `<div class="small mb-2">Tu respuesta: <strong>${dada[0]}</strong>. ${dada[2]}</div>` : ''}
+                ${dada ? `<div class="small mb-2">Tu respuesta: <strong>${dada[0]}</strong>. ${dada[2]}${avisoDeSilencio(alert.quiet_until)}</div>` : ''}
                 <div class="cambia-datos">
                     <div class="small text-muted mb-2">Piensa si alguien en casa estaba usando, instalando o actualizando el aparato a esa hora.
                         Si tienes dudas, responde «No lo sé».</div>
@@ -357,6 +373,7 @@ async function showAlertDetail(alertId) {
                 `}
             </div>
             
+            ${contarFalsasAntes(alert)}
             ${preguntarQueFue(alert)}
 
             ${alert.acknowledged && !alert.resolved ? `
@@ -448,11 +465,11 @@ async function resolveAlert() {
 async function judgeAlert(respuesta) {
     if (!currentAlertId) return;
     try {
-        await apiRequest(`/api/alerts/${currentAlertId}/verdict`, {
+        const r = await apiRequest(`/api/alerts/${currentAlertId}/verdict`, {
             method: 'POST',
             body: JSON.stringify({ verdict: respuesta })
         });
-        showSuccess('Respuesta guardada. ' + RESPUESTAS[respuesta][2]);
+        showSuccess('Respuesta guardada. ' + RESPUESTAS[respuesta][2] + avisoDeSilencio(r.quiet_until));
         if (alertModal) alertModal.hide();
         loadAlerts();
     } catch (error) {
@@ -726,9 +743,9 @@ function showSuccess(message) {
         </div>
     `;
     document.body.appendChild(toast);
-    const bsToast = new bootstrap.Toast(toast);
+    const bsToast = new bootstrap.Toast(toast, { autohide: false });
     bsToast.show();
-    setTimeout(() => toast.remove(), 3000);
+    setTimeout(() => toast.remove(), message.length > 80 ? 8000 : 3000);
     // Fase 8B.2: mensaje como texto.
     const _s = toast.querySelector('[data-msg]');
     if (_s) _s.textContent = String(message ?? '');

@@ -982,8 +982,7 @@ def analyze_single_flow(
                     }
                     if estado == "silenciada":
                         alert_info = None
-                        alert_suppressed = (f"Anotada en la alerta {alert.id}, que en casa se marcó como falsa alarma "
-                                            f"hace menos de {settings.false_alarm_quiet_hours} h")
+                        alert_suppressed = f"Anotada en la alerta {alert.id}, que en casa se marcó como falsa alarma"
 
                     # Update device risk score after malicious detection
                     try:
@@ -1124,8 +1123,7 @@ def analyze_batch_flows(
                     }
                     if estado == "silenciada":
                         alert_info = None
-                        alert_suppressed = (f"Anotada en la alerta {alert.id}, que en casa se marcó como falsa alarma "
-                                            f"hace menos de {settings.false_alarm_quiet_hours} h")
+                        alert_suppressed = f"Anotada en la alerta {alert.id}, que en casa se marcó como falsa alarma"
 
                     # Update device risk score after malicious detection
                     try:

@@ -153,7 +153,8 @@ class Settings(BaseSettings):
     # Días que se guardan los datos (0 = no borrar nunca). Lo que sigue abierto no se borra.
     retention_traffic_days: int = Field(90, ge=0)      # tráfico analizado
     retention_history_days: int = Field(365, ge=0)     # alertas cerradas e historial
-    # Horas sin volver a avisar de lo mismo tras responder «falsa alarma» (0 = avisar siempre)
+    # Máximo de horas sin repetir un aviso marcado como falsa alarma: 1, 8 y 24 según se
+    # confirma (services/incidentes.py). 0 = avisar siempre.
     false_alarm_quiet_hours: int = Field(24, ge=0)
     alert_retention_days: int = 90      # sin uso: se admite por los .env antiguos
     max_alerts_per_device: int = 100

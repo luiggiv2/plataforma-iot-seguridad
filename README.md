@@ -124,7 +124,7 @@ Si se olvida la contraseña: `python cuenta.py restablecer`, en `backend/`.
 ### Alertas
 
 - **Una alerta por ataque.** Si el mismo aparato repite el mismo tipo de ataque, se suma a la alerta abierta, que indica cuántas veces ha pasado y cuándo fue la última. A la quinta pasa a crítica. Tras 24 horas sin repetirse, el siguiente abre una alerta nueva.
-- **«¿Qué fue?»** En cada detección se puede responder «Fue un ataque», «Falsa alarma» o «No lo sé», y cambiar de respuesta. Una falsa alarma se cierra y deja de contar en el riesgo. Durante 24 horas, el mismo aviso del mismo aparato se anota en ella sin volver a avisar; los demás tipos de ataque avisan igual (`FALSE_ALARM_QUIET_HOURS`, 0 para avisar siempre).
+- **«¿Qué fue?»** En cada detección se puede responder «Fue un ataque», «Falsa alarma» o «No lo sé», y cambiar de respuesta. Una falsa alarma se cierra y deja de contar en el riesgo. El mismo aviso del mismo aparato deja de molestar 1 hora; si se confirma, 8 horas, y desde la tercera vez, 24. Solo se anota. Si llega algo más del doble de intenso, u otro tipo de ataque, avisa en el acto (`FALSE_ALARM_QUIET_HOURS` pone el máximo; 0 para avisar siempre). [Cómo se eligió](backend/SEGURIDAD.md#silencio-tras-una-falsa-alarma).
 - Las respuestas se guardan. Todavía no cambian el detector.
 
 Para probarlo sin aparatos, con el servidor en marcha: `python simular_ataque.py`, en `reconocimiento/`. No envía nada a la red.
@@ -288,7 +288,7 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 573 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 583 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
 | Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |

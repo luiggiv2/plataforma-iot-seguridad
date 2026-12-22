@@ -85,7 +85,7 @@ def test_al_insistir_pasa_a_critica_con_un_solo_aviso_mas(db, aparato, monkeypat
     assert db.query(Alert).count() == 1      # sin «Ataque repetido» aparte
 
 
-def test_falsa_alarma_no_cuenta_ni_molesta_un_dia(db, aparato, api):
+def test_falsa_alarma_no_cuenta_ni_molesta(db, aparato, api):
     a, _ = _pasa(db, aparato)
     db.commit()
     assert evaluar(aparato)["puntos"] > 0
@@ -98,9 +98,48 @@ def test_falsa_alarma_no_cuenta_ni_molesta_un_dia(db, aparato, api):
     b, estado = _pasa(db, aparato)
     assert estado == "silenciada" and b.id == a.id and b.alert_metadata["tras_responder"] == 1
     assert _pasa(db, aparato, "Reconnaissance")[1] == "nueva"      # otro ataque sí avisa
-    a.verdict_at = datetime.utcnow() - timedelta(hours=25)          # y el mismo, pasado un día
+
+
+def _responde_falsa(db, a, hace_horas):
+    incidentes.responder(a, "false_alarm")
+    a.verdict_at = datetime.utcnow() - timedelta(hours=hace_horas)
     db.flush()
-    assert _pasa(db, aparato)[1] == "nueva"
+
+
+@pytest.mark.parametrize("horas, estado", [
+    ([0.9], "silenciada"), ([1.1], "nueva"),                       # la primera vez, 1 hora
+    ([10, 7.9], "silenciada"), ([10, 8.1], "nueva"),               # confirmada, 8
+    ([60, 40, 23.9], "silenciada"), ([60, 40, 24.1], "nueva"),     # y desde la tercera, 24
+    ([2.2, 2.1, 2.0], "nueva"),                                     # tres seguidas valen por una
+    ([800, 780, 2], "nueva"),                                       # lo de hace más de un mes no cuenta
+])
+def test_el_silencio_crece_al_confirmarse(db, aparato, horas, estado):
+    m = _meta()
+    for h in horas:
+        a = AlertService(db).create_alert(aparato.id, "malicious_traffic", "x", "", metadata={**m, "max_lote": 9})
+        a.created_at = datetime.utcnow() - timedelta(hours=h)
+        _responde_falsa(db, a, h)
+    assert _pasa(db, aparato)[1] == estado
+
+
+def test_si_es_mucho_mas_intenso_avisa_aunque_sea_falsa_alarma(db, aparato):
+    a, _ = _pasa(db, aparato, n=6)       # 5 sospechosas
+    _responde_falsa(db, a, 0)
+    assert _pasa(db, aparato, n=11)[1] == "silenciada"      # 10: el doble justo
+    b, estado = _pasa(db, aparato, n=12)
+    assert estado == "nueva" and b.alert_metadata["falsas_antes"] == {"veces": 1, "mas_intenso": True}
+    assert incidentes.silencio_de(db, a) and not incidentes.silencio_de(db, b)
+
+
+def test_decir_que_fue_un_ataque_borra_la_confianza(db, aparato):
+    for h, respuesta in ((30, "false_alarm"), (20, "false_alarm"), (10, "attack"), (1.5, "false_alarm")):
+        a = AlertService(db).create_alert(aparato.id, "malicious_traffic", "x", "", metadata=_meta())
+        a.created_at = datetime.utcnow() - timedelta(hours=h)
+        incidentes.responder(a, respuesta)
+        a.status = AlertStatus.RESOLVED if respuesta == "attack" else a.status
+        a.verdict_at = datetime.utcnow() - timedelta(hours=h)
+        db.flush()
+    assert _pasa(db, aparato)[1] == "nueva"      # vuelve a ser la primera: 1 hora
 
 
 def test_se_puede_no_silenciar_nunca(db, aparato, monkeypatch):
