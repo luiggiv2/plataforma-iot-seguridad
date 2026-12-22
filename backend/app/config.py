@@ -57,9 +57,14 @@ class Settings(BaseSettings):
     # ═══════════════════════════════════════════════════════════════
     # Security Configuration
     # ═══════════════════════════════════════════════════════════════
-    secret_key: str  # Requerido: configurar en .env con un valor aleatorio seguro
-    jwt_algorithm: str = "HS256"
-    jwt_expiration_minutes: int = 60
+    # Firma las sesiones. Vacía o con el valor del ejemplo, la plataforma genera
+    # una propia en backend/.clave_sesion.
+    secret_key: str = ""
+    jwt_algorithm: str = "HS256"  # heredado: siempre se usa HS256
+    jwt_expiration_minutes: int = 60  # sesión sin «mantener la sesión abierta»
+    session_days: int = 30  # sesión con «mantener la sesión abierta»
+    # Nombres con los que se puede abrir la plataforma (cabecera Host)
+    allowed_hosts: str = "localhost,127.0.0.1"
     allowed_origins: str = "http://localhost:3000,http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080"
     
     @property

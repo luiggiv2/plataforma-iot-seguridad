@@ -2,6 +2,8 @@
 Script de Pruebas Manuales para Plataforma IoT Security
 Ejecutar con: python manual_tests.py
 """
+import sys
+
 import requests
 import json
 import time
@@ -13,6 +15,7 @@ from datetime import datetime
 # ============================================================================
 
 BASE_URL = "http://localhost:8000"
+sesion = requests.Session()   # se identifica en main()
 API_BASE = f"{BASE_URL}/api"
 
 # Colores para output
@@ -55,7 +58,7 @@ def test_server_connection():
     print_section("TEST 1: Conexión al Servidor")
     
     try:
-        response = requests.get(f"{BASE_URL}/", timeout=5)
+        response = sesion.get(f"{BASE_URL}/", timeout=5)
         if response.status_code == 200:
             print_success("Servidor está corriendo")
             return True
@@ -77,7 +80,7 @@ def test_list_devices():
     print_section("TEST 2: Listar Dispositivos")
     
     try:
-        response = requests.get(f"{API_BASE}/devices")
+        response = sesion.get(f"{API_BASE}/devices")
         
         if response.status_code == 200:
             data = response.json()
@@ -116,7 +119,7 @@ def test_create_device():
     }
     
     try:
-        response = requests.post(f"{API_BASE}/devices", json=device_data)
+        response = sesion.post(f"{API_BASE}/devices", json=device_data)
         
         if response.status_code == 201:
             data = response.json()
@@ -144,7 +147,7 @@ def test_get_device(device_id):
         return False
     
     try:
-        response = requests.get(f"{API_BASE}/devices/{device_id}")
+        response = sesion.get(f"{API_BASE}/devices/{device_id}")
         
         if response.status_code == 200:
             device = response.json()
@@ -170,7 +173,7 @@ def test_list_alerts():
     print_section("TEST 5: Listar Alertas")
     
     try:
-        response = requests.get(f"{API_BASE}/alerts")
+        response = sesion.get(f"{API_BASE}/alerts")
         
         if response.status_code == 200:
             data = response.json()
@@ -203,7 +206,7 @@ def test_list_vulnerabilities():
     print_section("TEST 6: Listar Vulnerabilidades")
     
     try:
-        response = requests.get(f"{API_BASE}/vulnerabilities?limit=10")
+        response = sesion.get(f"{API_BASE}/vulnerabilities?limit=10")
         
         if response.status_code == 200:
             data = response.json()
@@ -230,7 +233,7 @@ def test_list_recommendations():
     print_section("TEST 7: Listar Recomendaciones")
     
     try:
-        response = requests.get(f"{API_BASE}/recommendations")
+        response = sesion.get(f"{API_BASE}/recommendations")
         
         if response.status_code == 200:
             data = response.json()
@@ -259,7 +262,7 @@ def test_dashboard_metrics():
     
     try:
         start_time = time.time()
-        response = requests.get(f"{API_BASE}/dashboard/metrics")
+        response = sesion.get(f"{API_BASE}/dashboard/metrics")
         end_time = time.time()
         
         response_time = end_time - start_time
@@ -294,7 +297,7 @@ def test_list_notifications():
     print_section("TEST 9: Listar Notificaciones")
     
     try:
-        response = requests.get(f"{API_BASE}/notifications")
+        response = sesion.get(f"{API_BASE}/notifications")
         
         if response.status_code == 200:
             data = response.json()
@@ -326,7 +329,7 @@ def test_delete_device(device_id):
         return True
     
     try:
-        response = requests.delete(f"{API_BASE}/devices/{device_id}")
+        response = sesion.delete(f"{API_BASE}/devices/{device_id}")
         
         if response.status_code == 200:
             print_success(f"Dispositivo {device_id} eliminado")
@@ -403,8 +406,17 @@ def run_all_tests():
         print_error("Muchas pruebas fallaron. Verifica la configuración del sistema.")
 
 
+def entrar():
+    """Entra como la cuenta del hogar (pide la contraseña)."""
+    import getpass
+    r = sesion.post(f"{API_BASE}/auth/login", json={"password": getpass.getpass("Contraseña del panel: ")})
+    if not r.ok:
+        sys.exit(f"No se pudo entrar: {r.json().get('detail')}")
+
+
 if __name__ == "__main__":
     try:
+        entrar()
         run_all_tests()
     except KeyboardInterrupt:
         print(f"\n{Colors.YELLOW}Pruebas interrumpidas por el usuario{Colors.END}")

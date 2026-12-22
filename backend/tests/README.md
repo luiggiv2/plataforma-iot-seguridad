@@ -26,13 +26,13 @@ node --test 'frontend/tests/*.test.js'
 
 ## Pruebas de integración
 
-Necesitan PostgreSQL y el servidor en marcha. Crean y borran registros, así que conviene usar una base de datos de prueba:
+Necesitan PostgreSQL y el servidor en marcha. Crean y borran registros (y la cuenta del hogar, si no existe), así que conviene usar una base de datos de prueba:
 
 ```bash
 # terminal 1
 python run_server.py --port 8000
 # terminal 2
-IOT_TEST_BASE_URL=http://127.0.0.1:8000 pytest tests/test_integration.py
+IOT_TEST_BASE_URL=http://127.0.0.1:8000 IOT_TEST_PASSWORD='contraseña del panel' pytest tests/test_integration.py
 ```
 
 `manual_tests.py` hace un recorrido básico de la API sin pytest: `python tests/manual_tests.py`.

@@ -665,3 +665,8 @@ a.text-decoration-none:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* Acceso «solo ver»: sin botones que cambien datos */
+.solo-ver .cambia-datos {
+    display: none !important;
+}

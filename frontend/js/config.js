@@ -5,8 +5,8 @@
  */
 
 const CONFIG = {
-    // URL base de la API
-    API_BASE_URL: 'http://localhost:8000',
+    // Vacía: el panel y la API los sirve el mismo servidor
+    API_BASE_URL: '',
     
     // Endpoints de la API
     API_ENDPOINTS: {
@@ -195,6 +195,41 @@ function sanitize(str) {
     return String(str).replace(/[&<>"']/g, c => entidades[c]);
 }
 
+function enLogin() {
+    return /\/login\.html$/.test(window.location.pathname || '');
+}
+
+async function salir() {
+    try {
+        await apiRequest('/api/auth/logout', { method: 'POST' });
+    } finally {
+        window.location.href = 'login.html';
+    }
+}
+
+// Añade «Cuenta» y «Salir» al menú. Con el acceso «solo ver» se ocultan los
+// botones que cambian datos (clase cambia-datos); la API los rechaza igualmente.
+document.addEventListener('DOMContentLoaded', async () => {
+    if (enLogin()) return;
+    let estado;
+    try {
+        estado = await apiRequest('/api/auth/status');
+    } catch (e) {
+        return;
+    }
+    if (!estado.authenticated) {
+        window.location.href = 'login.html';
+        return;
+    }
+    if (estado.read_only) document.body.classList.add('solo-ver');
+    const menu = document.querySelector('.navbar-nav');
+    if (!menu) return;
+    menu.insertAdjacentHTML('beforeend', `
+        <li class="nav-item"><a class="nav-link" href="cuenta.html"><i class="fas fa-user-lock"></i> Cuenta</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" id="menuSalir"><i class="fas fa-sign-out-alt"></i> Salir</a></li>`);
+    document.getElementById('menuSalir').addEventListener('click', e => { e.preventDefault(); salir(); });
+});
+
 /**
  * Función auxiliar para hacer peticiones a la API
  */
@@ -210,11 +245,17 @@ async function apiRequest(endpoint, options = {}) {
             }
         });
         
+        if (response.status === 401 && !enLogin()) {
+            window.location.href = 'login.html';
+        }
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const cuerpo = await response.json().catch(() => ({}));
+            const error = new Error(typeof cuerpo.detail === 'string' ? cuerpo.detail : `HTTP error! status: ${response.status}`);
+            error.status = response.status;
+            throw error;
         }
         
-        return await response.json();
+        return response.status === 204 ? null : await response.json();
     } catch (error) {
         console.error('API Request Error:', error);
         throw error;

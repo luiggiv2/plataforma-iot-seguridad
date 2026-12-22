@@ -8,8 +8,9 @@ Uso:
 O con opciones:
     python run_server.py --host 127.0.0.1 --port 8000 --reload
 
-Por defecto escucha solo en 127.0.0.1 (uso local). La API no exige autenticación ni
-usa TLS: no exponerla en la red sin un proxy con TLS y autenticación (ver SEGURIDAD.md).
+Sirve también el panel web. Por defecto escucha solo en 127.0.0.1 (uso local). Se entra
+con contraseña, pero aún sin TLS: no exponerla en la red sin un proxy con TLS (ver
+SEGURIDAD.md).
 
 Protección scheduler/workers (Fase 9B.0)
 ----------------------------------------
@@ -146,7 +147,7 @@ def main(argv=None, scheduler_enabled_resolver=_scheduler_is_enabled):
     print("=" * 70)
     print("🚀 Plataforma de Detección de Tráfico Malicioso IoT")
     print("=" * 70)
-    print(f"📡 Servidor: http://{args.host}:{args.port}")
+    print(f"🏠 Panel: http://{args.host}:{args.port}")
     print(f"📚 Documentación: http://{args.host}:{args.port}/docs")
     print(f"📖 ReDoc: http://{args.host}:{args.port}/redoc")
     print(f"🔄 Auto-reload: {'Activado' if args.reload else 'Desactivado'}")

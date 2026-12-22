@@ -36,6 +36,10 @@ Solo se envían las 68 columnas de características, nunca IP, MAC ni puertos.
 Al terminar se imprime un resumen con la latencia de la API por lote; con
 `--resumen-json` se guarda.
 
+Necesita la clave de captura, que se crea una vez en backend/ con
+`python cuenta.py clave-captura`. En el mismo equipo se lee sola; desde otro, va
+en la variable IOT_CLAVE_CAPTURA.
+
 Requisitos: requests y pandas (y pyarrow para Parquet). El modo --pcap necesita
 además el paquete `Datasets_IoT/extractor_v4` (dpkt).
 """
@@ -45,6 +49,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import queue
 import subprocess
 import sys
@@ -67,11 +72,32 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 # ── contrato ────────────────────────────────────────────────────────────────
 
-def columnas_entrada(api: str) -> list:
-    """Las 68 columnas que pide la plataforma (GET /api/traffic/model-info)."""
-    r = requests.get(f"{api}/api/traffic/model-info", timeout=30)
+def clave_captura() -> str:
+    """La clave de `python cuenta.py clave-captura` (variable o archivo del backend)."""
+    archivo = RAIZ / "backend" / ".clave_sensor"
+    clave = os.environ.get("IOT_CLAVE_CAPTURA", "").strip()
+    if not clave and archivo.exists():
+        clave = archivo.read_text().strip()
+    if not clave:
+        sys.exit("Falta la clave de captura. En backend/, ejecuta: python cuenta.py clave-captura\n"
+                 "Si la plataforma está en otro equipo, copia la clave en la variable IOT_CLAVE_CAPTURA.")
+    return clave
+
+
+def consultar(sesion: requests.Session, url: str, **kw) -> dict:
+    try:
+        r = sesion.get(url, timeout=30, **kw)
+    except requests.RequestException as e:
+        sys.exit(f"La plataforma no responde en {url}: {type(e).__name__}")
+    if r.status_code == 401:
+        sys.exit("La plataforma no acepta la clave de captura. Genera otra con: python cuenta.py clave-captura")
     r.raise_for_status()
-    info = r.json()
+    return r.json()
+
+
+def columnas_entrada(api: str, sesion: requests.Session) -> list:
+    """Las 68 columnas que pide la plataforma (GET /api/traffic/model-info)."""
+    info = consultar(sesion, f"{api}/api/traffic/model-info")
     if info.get("input_schema") != SCHEMA:
         sys.exit(f"La plataforma no espera {SCHEMA}: {info.get('input_schema')!r}")
     return list(info["input_features"])
@@ -90,15 +116,13 @@ def a_json(v):
 
 # ── dispositivos ────────────────────────────────────────────────────────────
 
-def mapa_dispositivos(args) -> dict:
+def mapa_dispositivos(args, sesion: requests.Session) -> dict:
     mapa = {}
     for item in args.mapa or []:
         ip, _, dev = item.partition("=")
         mapa[ip.strip()] = int(dev)
     if args.auto_dispositivos:
-        r = requests.get(f"{args.api}/api/devices/", params={"limit": 500}, timeout=30)
-        r.raise_for_status()
-        for d in r.json().get("devices", []):
+        for d in consultar(sesion, f"{args.api}/api/devices/", params={"limit": 500}).get("devices", []):
             if d.get("ip_address"):
                 mapa.setdefault(d["ip_address"], int(d["id"]))
     return mapa
@@ -117,12 +141,13 @@ def dispositivo_de(src, dst, args, mapa):
 # ── envío ───────────────────────────────────────────────────────────────────
 
 class Emisor:
-    def __init__(self, api: str, columnas: list, generar_alerta: bool = True, cola_max: int = COLA_MAX):
+    def __init__(self, api: str, columnas: list, generar_alerta: bool = True, cola_max: int = COLA_MAX,
+                 sesion: requests.Session | None = None):
         self.url = f"{api}/api/traffic/analyze-batch"
         self.columnas = columnas
         self.generar_alerta = generar_alerta
         self.registros = []
-        self.sesion = requests.Session()
+        self.sesion = sesion or requests.Session()
         self.cola = deque()
         self.cola_max = cola_max
         self.descartados = 0
@@ -334,9 +359,11 @@ def main() -> None:
     args = p.parse_args()
     args.api = args.api.rstrip("/")
 
-    emisor = Emisor(args.api, columnas_entrada(args.api), generar_alerta=not args.sin_alertas,
-                    cola_max=max(1, args.cola_max))
-    mapa = mapa_dispositivos(args)
+    sesion = requests.Session()
+    sesion.headers["X-API-Key"] = clave_captura()
+    emisor = Emisor(args.api, columnas_entrada(args.api, sesion), generar_alerta=not args.sin_alertas,
+                    cola_max=max(1, args.cola_max), sesion=sesion)
+    mapa = mapa_dispositivos(args, sesion)
     if args.vivo:
         enviar_vivo(args, emisor, mapa)
     elif args.pcap:

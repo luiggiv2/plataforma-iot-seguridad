@@ -6,7 +6,7 @@ Plataforma de detección de tráfico malicioso y vulnerabilidades en redes IoT d
 
 Este repositorio incluye el código completo (plataforma, extractor y entrenamiento), los modelos ya entrenados (v4-c, corrida `final_v4c_20261130`) y las instrucciones para reproducir el trabajo.
 
-> **Prototipo de uso local.** La API no tiene autenticación ni TLS. No debe exponerse en una red: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
+> **Prototipo de uso local.** Se entra con contraseña, pero todavía no usa TLS. No debe exponerse en una red: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
 
 **Índice:** [Contenido](#contenido) · [Cómo funciona](#cómo-funciona) · [Instalación](#instalación) · [Ejecución](#ejecución) · [Enviar tráfico](#enviar-tráfico) · [Cómo reproducir el trabajo](#cómo-reproducir-el-trabajo) · [Limitaciones](#limitaciones-conocidas) · [Gotham Testbed](#laboratorio-simulado-gotham-testbed)
 
@@ -57,11 +57,10 @@ python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.lock.txt        # versiones exactas con las que se probó
 
 createdb iot_security                        # o con usuario propio: createuser iot_user -P
-cp .env.example .env                         # editar DATABASE_URL y SECRET_KEY
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # valor para SECRET_KEY
+cp .env.example .env                         # editar DATABASE_URL
 ```
 
-Las tablas se crean al arrancar. Para crearlas a mano, hay dos opciones:
+Las tablas se crean y se actualizan al arrancar (migraciones de Alembic en `backend/migrations`). Una base creada con la versión anterior se actualiza sola y conserva sus datos. Para prepararla a mano, hay dos opciones:
 
 ```bash
 python -c "from app.database import init_db; init_db()"
@@ -79,14 +78,25 @@ python run_server.py --port 8000   # escucha solo en 127.0.0.1 (valor por defect
 
 - Documentación interactiva de la API: <http://127.0.0.1:8000/docs>
 - Estado: `curl http://127.0.0.1:8000/api/ready`. Si todo está bien responde `"status": "ready"`, con la base de datos, los modelos y el recomendador disponibles.
-- Panel web: servirlo con `python -m http.server 8080` desde `frontend/` y abrir <http://localhost:8080>. Abrirlo como archivo (`file://`) no funciona: el backend solo acepta peticiones de los orígenes de `ALLOWED_ORIGINS` (CORS). La URL del backend se configura en `frontend/js/config.js`.
+- Panel web: <http://127.0.0.1:8000>. Lo sirve el propio backend. La primera vez pide elegir la contraseña del hogar, y solo se puede hacer en el equipo donde está instalado.
 
 Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de cargarlos. Si alguno no coincide con `backend/app/ml/artifacts_manifest.json` o con la configuración operativa, no carga ninguno.
 
+### Acceso
+
+| Quién | Qué puede hacer |
+|---|---|
+| Cuenta del hogar | Todo. No hay nombres de usuario: se entra con la contraseña |
+| «Solo ver» (opcional, se activa en «Cuenta») | Consultar, sin cambiar nada |
+| Programa de captura | Enviar tráfico con su clave, y nada más |
+
+Si se olvida la contraseña: `python cuenta.py restablecer`, en `backend/`.
+
 ## Enviar tráfico
 
-1. Registrar el dispositivo, desde el panel o con `POST /api/devices/` y su IP.
-2. Enviar flujos de una de estas formas:
+1. Entrar en el panel y registrar el dispositivo con `POST /api/devices/` y su IP, desde <http://127.0.0.1:8000/docs>.
+2. Crear la clave del programa de captura, una sola vez: `python cuenta.py clave-captura`, en `backend/`. En el mismo equipo, el emisor la lee solo.
+3. Enviar flujos de una de estas formas:
 
 ```bash
 cd gotham_integration
@@ -205,10 +215,10 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 438 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 471 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
-| Panel | 6 aprobadas |
+| Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores |
 | Emisor en vivo con la API detenida a mitad del envío | 240 de 240 flujos registrados, sin duplicados |
 
 No se repitieron las reproducciones de GothAM ni las medidas de latencia.
@@ -218,13 +228,13 @@ Las pruebas se ejecutan así:
 ```bash
 cd backend && pytest tests --ignore=tests/manual_tests.py --ignore=tests/test_integration.py
 # integración, con el servidor en marcha:
-IOT_TEST_BASE_URL=http://127.0.0.1:8000 pytest tests/test_integration.py
+IOT_TEST_BASE_URL=http://127.0.0.1:8000 IOT_TEST_PASSWORD='contraseña del panel' pytest tests/test_integration.py
 ```
 
 ## Limitaciones conocidas
 
 - El detector se evaluó en el test de los conjuntos públicos: FPR 1,95 % y FNR 2,9 %. En redes no vistas generaliza mal: FPR de 0,99 en Edge-IIoTset y de 0,56 en CIC-ToN-IoT.
-- **Uso local.** La API no exige autenticación (el JWT está declarado pero no se aplica), no hay roles y no usa TLS. Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que habría que cumplir antes de exponerla en red; todo eso queda como trabajo futuro.
+- **Uso local.** Se entra con contraseña, pero no usa TLS ni limita las peticiones (salvo los intentos de entrar). Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que falta antes de abrirlo a la red.
 - **No se ejecutan acciones sobre la red.** La plataforma solo recomienda, con la regla del umbral. Las rutas `/api/devices/{id}/block|unblock`, que solo marcaban el inventario, responden 403 (`DEVICE_BLOCK_ENDPOINTS_ENABLED=false`). El bloqueo con aprobación humana queda como trabajo futuro.
 - **Vulnerabilidades.** La correlación con CVE indica si la aplicabilidad está comprobada (fabricante, modelo y versión de software dentro del rango afectado) o es solo una posible coincidencia. En el segundo caso el panel dice "Posible vulnerabilidad" y "Dispositivos posiblemente afectados". No se comprueba el hardware. El puntaje CVSS se presenta como gravedad general de la falla, no como riesgo en el hogar.
 

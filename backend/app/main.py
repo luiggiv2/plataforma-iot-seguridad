@@ -10,16 +10,19 @@ Esta es la aplicación principal que integra todos los módulos:
 - Análisis de tráfico
 """
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 import logging
 from datetime import datetime
+from pathlib import Path
 
 from app.config import settings
-from app.database import engine, Base
-from app.api import dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
+from app.database import migrar
+from app.api import auth, dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
 from app.utils.error_handling import log_internal_error, new_error_id, public_detail
 
 # Configurar logging
@@ -44,12 +47,10 @@ async def lifespan(app: FastAPI):
 
     # Crear tablas si no existen
     try:
-        Base.metadata.create_all(bind=engine)
-        from app.database import ensure_enum_values
-        ensure_enum_values()
-        logger.info("✅ Tablas de base de datos verificadas/creadas")
+        migrar()
+        logger.info("✅ Base de datos al día")
     except Exception as e:
-        logger.error(f"❌ Error creando tablas: {str(e)}")
+        logger.error(f"❌ Error preparando la base de datos: {str(e)}")
 
     # Pre-cargar modelos ML para inferencia inmediata
     try:
@@ -152,13 +153,20 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,  # Usar property en minúsculas
-    # Fase 8B.3: sin autenticación, cookies de sesión ni credenciales HTTP,
-    # allow_credentials no aporta nada y amplía la superficie. Reevaluar antes
-    # de una futura autenticación o publicación en red.
+    # El panel se sirve desde este mismo servidor, así que ninguna otra página
+    # necesita usar la sesión: las cookies no se aceptan desde otros orígenes.
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-Requested-With"],
     expose_headers=["X-Process-Time"]
+)
+
+# Solo se atiende con los nombres previstos: evita que una web ajena llegue a la
+# plataforma haciendo que su dominio apunte a este equipo (DNS rebinding).
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=[h.strip() for h in settings.allowed_hosts.split(",") if h.strip()],
+    www_redirect=False,
 )
 
 
@@ -203,38 +211,36 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-# Incluir routers de la API
-app.include_router(dashboard.router)
-app.include_router(devices.router)
-app.include_router(alerts.router)
-app.include_router(vulnerabilities.router)
-app.include_router(recommendations.router)
-app.include_router(notifications.router)
-app.include_router(traffic.router)
-app.include_router(evaluation.router)
+# Routers de la API. Todos exigen haber entrado, salvo auth (que es la entrada).
+PROTEGIDO = [Depends(auth.exigir_acceso)]
+app.include_router(auth.router)
+app.include_router(dashboard.router, dependencies=PROTEGIDO)
+app.include_router(devices.router, dependencies=PROTEGIDO)
+app.include_router(alerts.router, dependencies=PROTEGIDO)
+app.include_router(vulnerabilities.router, dependencies=PROTEGIDO)
+app.include_router(recommendations.router, dependencies=PROTEGIDO)
+app.include_router(notifications.router, dependencies=PROTEGIDO)
+app.include_router(traffic.router, dependencies=PROTEGIDO)
+app.include_router(evaluation.router, dependencies=PROTEGIDO)
 
 
-# Endpoints raíz
-@app.get("/")
-def root():
-    """Endpoint raíz con información de la API."""
-    return {
-        "name": "Plataforma de Detección de Tráfico Malicioso IoT",
-        "version": "1.0.0",
-        "status": "operational",
-        "timestamp": datetime.now().isoformat(),
-        "endpoints": {
-            "docs": "/docs",
-            "redoc": "/redoc",
-            "dashboard": "/api/dashboard",
-            "devices": "/api/devices",
-            "alerts": "/api/alerts",
-            "vulnerabilities": "/api/vulnerabilities",
-            "recommendations": "/api/recommendations",
-            "traffic": "/api/traffic",
-            "evaluation": "/api/evaluation"
-        }
-    }
+# Panel web: páginas, estilos y scripts. No contienen datos; los piden a la API.
+PANEL = Path(__file__).resolve().parents[2] / "frontend"
+app.mount("/css", StaticFiles(directory=PANEL / "css"), name="css")
+app.mount("/js", StaticFiles(directory=PANEL / "js"), name="js")
+
+
+@app.get("/", include_in_schema=False)
+def inicio():
+    return RedirectResponse("/index.html")
+
+
+def _pagina(archivo: Path):
+    return lambda: FileResponse(archivo, headers={"Cache-Control": "no-cache"})
+
+
+for _archivo in sorted(PANEL.glob("*.html")):
+    app.add_api_route(f"/{_archivo.name}", _pagina(_archivo), include_in_schema=False)
 
 
 @app.get("/health")
@@ -350,7 +356,7 @@ def legacy_health_check(request: Request):
     return JSONResponse(status_code=code, content=payload)
 
 
-@app.get("/api/info")
+@app.get("/api/info", dependencies=PROTEGIDO)
 def api_info():
     """Información detallada de la API."""
     return {
@@ -420,15 +426,3 @@ def api_info():
         }
     }
 
-
-if __name__ == "__main__":
-    import uvicorn
-    
-    logger.info("🚀 Iniciando servidor de desarrollo...")
-    uvicorn.run(
-        "app.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
-        log_level="info"
-    )

@@ -55,6 +55,11 @@ def api_client():
     """Cliente HTTP para pruebas"""
     session = requests.Session()
     session.headers.update({"Content-Type": "application/json"})
+    # En una base nueva crea la cuenta del hogar; si ya existe, entra con ella.
+    clave = {"password": os.environ.get("IOT_TEST_PASSWORD", "clave de pruebas")}
+    configurada = session.get(f"{API_BASE}/auth/status").json()["configured"]
+    r = session.post(f"{API_BASE}/auth/{'login' if configurada else 'setup'}", json=clave)
+    assert r.ok, f"no se pudo entrar (IOT_TEST_PASSWORD): {r.text}"
     return session
 
 

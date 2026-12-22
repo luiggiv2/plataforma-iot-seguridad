@@ -1,6 +1,6 @@
 # Seguridad de la plataforma: uso local, amenazas y requisitos
 
-Este documento delimita el uso local de la plataforma y describe las amenazas de la API y los requisitos de autenticación, autorización, TLS y seguridad de artefactos que harían falta antes de exponerla en red. Estado al 11-12-2026.
+Este documento delimita el uso local de la plataforma y describe las amenazas de la API y los requisitos de autenticación, autorización, TLS y seguridad de artefactos que harían falta antes de exponerla en red. Estado de la v2 al 22-12-2026.
 
 ## 1. Alcance de uso
 
@@ -8,21 +8,26 @@ La plataforma es un **prototipo de uso local**. Funciona en un solo computador d
 
 | Componente | Dónde escucha |
 |---|---|
-| Backend | `127.0.0.1:8000`, que es el valor por defecto de `run_server.py`. |
-| Panel | `localhost:8080`. |
+| Backend y panel | `127.0.0.1:8000`, que es el valor por defecto de `run_server.py`. |
 | PostgreSQL | Solo local. |
 
 **No debe exponerse en la red local ni en internet** mientras no se cumplan los requisitos de la sección 4.
 
 Lo que **no** tiene hoy:
 
-- **Autenticación de usuarios en la API.** El JWT está configurado pero no se aplica a las rutas. Solo las rutas de gestión de claves de API usan una clave.
-- **Autorización por roles.**
 - **TLS.** Todo viaja por HTTP en claro, aunque sea dentro del mismo computador.
-- **Límite de peticiones y límite de tamaño de lote.**
+- **Límite general de peticiones y de tamaño del cuerpo.** Sí hay freno a los intentos de entrar y un máximo de 10.000 flujos por lote.
+- **Historial de quién cambió qué.**
 - **Cabecera Content-Security-Policy en el panel.**
 
 Lo que sí tiene:
+
+- **Contraseña en todas las rutas de datos.** Una prueba recorre todas las rutas y falla si alguna responde sin haber entrado. Solo son públicas el estado del servicio (`/health`, `/api/ready`), la entrada y los archivos del panel, que no contienen datos.
+- **Una cuenta del hogar y un acceso «solo ver» opcional.** La primera contraseña solo se puede elegir desde el equipo de la plataforma. Se guarda con scrypt.
+- **Sesión en un JWT dentro de una cookie** `HttpOnly` y `SameSite=Strict` (y `Secure` con HTTPS). Dura 30 días, o 60 minutos sin «mantener la sesión abierta», y se renueva con el uso. Cambiar la contraseña cierra las demás sesiones. «Salir» borra la cookie de ese navegador; para anular una sesión en otro equipo está «cerrar la sesión en los demás equipos».
+- **Freno a los intentos de entrar:** 5 fallos y después esperas de 30 s a 15 min, por dirección. Se guarda en memoria y se pone a cero al reiniciar.
+- **Protección frente a otras páginas web:** se comprueba el origen en cada cambio y solo se atienden los nombres de `ALLOWED_HOSTS`.
+- **Clave propia del programa de captura,** que solo sirve para enviar tráfico y consultar los dispositivos. En la base se guarda su huella, no la clave.
 
 - **Escucha solo en 127.0.0.1 por defecto.**
 - **CORS limitado a orígenes locales** (`ALLOWED_ORIGINS`).
@@ -36,11 +41,11 @@ Lo que sí tiene:
 
 | # | Activo o punto de entrada | Amenaza | Situación actual | Requisito antes de exponer |
 |---|---|---|---|---|
-| A1 | API REST, todas las rutas | Cualquiera con acceso de red lee el inventario, las alertas y las vulnerabilidades, registra o borra dispositivos y marca alertas como resueltas. | Solo se mitiga escuchando en 127.0.0.1. | Autenticación en todas las rutas: JWT de corta duración u OIDC, con contraseñas almacenadas con hash. |
-| A2 | Acciones de cambio | Un usuario sin permiso resuelve alertas, cambia el inventario o activa acciones. | No hay roles. | Roles de lectura y de administración, con las acciones de cambio reservadas a la administración. Registro de auditoría de quién hizo qué. |
+| A1 | API REST, todas las rutas | Cualquiera con acceso de red lee el inventario, las alertas y las vulnerabilidades, registra o borra dispositivos y marca alertas como resueltas. | **Resuelto en la v2:** contraseña en todas las rutas de datos. | TLS (A3), para que la contraseña no viaje en claro. |
+| A2 | Acciones de cambio | Un usuario sin permiso resuelve alertas, cambia el inventario o activa acciones. | El acceso «solo ver» no puede cambiar nada. | Historial de cambios. |
 | A3 | Transporte | Se espían o se manipulan tokens, alertas o datos del hogar en la red. | HTTP sin cifrar. | TLS 1.2 o superior detrás de un proxy inverso, con certificados válidos o de una CA local en la red del hogar, más HSTS y cookies `Secure`. |
-| A4 | `/api/traffic/analyze-batch` | Un emisor falso envía flujos fabricados, lo que genera alertas falsas, o satura un dispositivo para tapar un ataque real. | No se autentica el emisor. | Una clave de API por sensor o mTLS, validación de que el emisor puede reportar ese `device_id` y límite de peticiones. |
-| A5 | Disponibilidad | Lotes enormes o muchas peticiones agotan la CPU o la base de datos. | Sin límites. | Límite de tamaño de lote y de peticiones por cliente, y tiempos máximos. |
+| A4 | `/api/traffic/analyze-batch` | Un emisor falso envía flujos fabricados, lo que genera alertas falsas, o satura un dispositivo para tapar un ataque real. | Se exige la clave de captura. | Validar que el emisor puede reportar ese `device_id` y límite de peticiones. |
+| A5 | Disponibilidad | Lotes enormes o muchas peticiones agotan la CPU o la base de datos. | Máximo de 10.000 flujos por lote. | Límite de tamaño del cuerpo y de peticiones por cliente, y tiempos máximos. |
 | A6 | Artefactos del modelo (`joblib`) | Sustituir un artefacto ejecuta código al deserializarlo. | SHA-256 contra el manifiesto antes de cargar. No es una firma, y queda una ventana residual entre la verificación y la carga. | Firma de artefactos, permisos de solo lectura en el directorio de modelos y carga desde el mismo descriptor ya verificado. |
 | A7 | Secretos (`.env`) | Fuga de las credenciales de la base de datos, SMTP o Telegram, o de `SECRET_KEY`. | `.env` local, excluido del repositorio. | Gestor de secretos o permisos 600, y rotación tras cualquier fuga. |
 | A8 | Base de datos | Acceso directo a los datos del hogar. | Solo local. | Usuario con privilegios mínimos, puerto 5432 sin exponer y copias cifradas. |
@@ -51,7 +56,7 @@ Lo que sí tiene:
 
 ## 3. Decisiones de diseño
 
-- **Uso local por defecto.** `run_server.py` escucha en `127.0.0.1`. Usar `--host 0.0.0.0` solo detrás de un proxy con TLS y autenticación.
+- **Uso local por defecto.** `run_server.py` escucha en `127.0.0.1`. Usar `--host 0.0.0.0` solo detrás de un proxy con TLS.
 - **Bloqueo.** Las rutas `/api/devices/{id}/block` y `/unblock` solo cambiaban el estado en el inventario, sin efecto en la red. Ahora responden 403 salvo que se active `DEVICE_BLOCK_ENDPOINTS_ENABLED=true`, y el panel no las usa. La plataforma recomienda con la regla del umbral y nunca ejecuta acciones.
 - **Vulnerabilidades: coincidencia frente a aplicabilidad.** La correlación clasifica cada vínculo en uno de tres tipos:
 
@@ -68,12 +73,12 @@ Lo que sí tiene:
 
 ## 4. Lista de comprobación antes de exponer la plataforma en red
 
-1. Autenticación en todas las rutas (A1) y roles con auditoría (A2).
+1. Hecho: contraseña en todas las rutas (A1) y acceso «solo ver» (A2). Falta el historial de cambios.
 2. TLS en un proxy inverso (A3). Backend y panel detrás del proxy, con `ALLOWED_ORIGINS` solo en https.
-3. Clave o mTLS por sensor para el envío de tráfico, y límites de tamaño y de peticiones (A4, A5).
+3. Hecho: clave para el envío de tráfico (A4). Faltan los límites de tamaño y de peticiones (A5).
 4. Artefactos firmados y de solo lectura (A6).
 5. Secretos fuera del disco en claro, y base de datos con privilegios mínimos y sin exponer (A7, A8).
 6. Retención de datos y Content-Security-Policy (A9, A11).
 7. Pruebas de seguridad (escaneo de la API, revisión de dependencias) antes de abrir puertos.
 
-Todo esto es trabajo futuro. No se implementó porque la plataforma se evalúa en uso local.
+Lo que no está marcado como hecho sigue pendiente.
