@@ -247,14 +247,16 @@ def update_recommendation_status(
         if notes:
             if not recommendation.rec_metadata:
                 recommendation.rec_metadata = {}
-            if 'status_history' not in recommendation.rec_metadata:
-                recommendation.rec_metadata['status_history'] = []
-            recommendation.rec_metadata['status_history'].append({
-                'from': old_status,
-                'to': status,
-                'timestamp': datetime.utcnow().isoformat(),
-                'notes': notes
-            })
+            # Lista nueva: un append() sobre la lista guardada no se detecta
+            recommendation.rec_metadata['status_history'] = [
+                *recommendation.rec_metadata.get('status_history', []),
+                {
+                    'from': old_status,
+                    'to': status,
+                    'timestamp': datetime.utcnow().isoformat(),
+                    'notes': notes
+                },
+            ]
         
         db.commit()
         db.refresh(recommendation)

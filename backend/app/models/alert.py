@@ -3,6 +3,7 @@ Modelo de Alerta
 """
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, JSON, Enum as SQLEnum
+from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import relationship
 import enum
 
@@ -115,7 +116,8 @@ class Alert(Base):
     resolved_at = Column(DateTime)
     
     # Metadata adicional (JSON)
-    alert_metadata = Column(JSON)
+    # MutableDict: guarda también los cambios hechos dentro del diccionario
+    alert_metadata = Column(MutableDict.as_mutable(JSON))
     
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
