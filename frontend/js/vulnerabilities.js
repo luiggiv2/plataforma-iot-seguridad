@@ -79,7 +79,7 @@ function populateDeviceFilter() {
         allDevices.forEach(device => {
             const option = document.createElement('option');
             option.value = device.id;
-            option.textContent = `${sanitize(device.hostname)} (${sanitize(device.ip_address)})`;
+            option.textContent = `${device.hostname} (${device.ip_address})`;
             select.appendChild(option);
         });
     }
@@ -351,7 +351,7 @@ async function showVulnerabilityDetail(cveId) {
                     <h6 class="mb-0"><i class="fas fa-shield-alt me-2"></i>Mitigación</h6>
                 </div>
                 <div class="card-body">
-                    <p class="mb-0">${vuln.mitigation}</p>
+                    <p class="mb-0">${sanitize(vuln.mitigation)}</p>
                 </div>
             </div>
             ` : ''}

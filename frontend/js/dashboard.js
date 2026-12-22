@@ -312,7 +312,7 @@ async function loadTopRecommendations() {
                             <p class="mb-1 small text-muted">${sanitize(rec.device_hostname || rec.device_name || 'General')}</p>
                         </div>
                         <div class="text-end">
-                            <span class="badge bg-warning text-dark" title="Prioridad ${rec.priority}">${priorityStars}</span>
+                            <span class="badge bg-warning text-dark" title="Prioridad ${sanitize(rec.priority)}">${priorityStars}</span>
                             <small class="d-block text-muted mt-1">${formatRelativeTime(rec.age_hours)}</small>
                         </div>
                     </div>
@@ -353,7 +353,7 @@ async function loadCriticalVulnerabilities() {
             const sev = (vuln.severity || '').toLowerCase();
             const severityBadge = sev === 'critical' ? 'danger' : sev === 'high' ? 'warning' : 'secondary';
             const cvssScore = vuln.cvss_score || 0;
-            const description = sanitize(vuln.description || 'Sin descripción');
+            const description = vuln.description || 'Sin descripción';
             const shortDesc = description.length > 100 ? description.substring(0, 100) + '...' : description;
             const publishedDate = vuln.published_date || vuln.created_at;
             const devicesCount = vuln.affected_devices_count || vuln.device_vulnerabilities_count || 0;
@@ -366,13 +366,13 @@ async function loadCriticalVulnerabilities() {
                         </a>
                     </td>
                     <td>
-                        <span class="badge bg-${severityBadge}">${vuln.severity ? vuln.severity.toUpperCase() : 'UNKNOWN'}</span>
+                        <span class="badge bg-${severityBadge}">${sanitize(vuln.severity ? vuln.severity.toUpperCase() : 'UNKNOWN')}</span>
                     </td>
                     <td>
                         <span class="badge bg-dark">${cvssScore.toFixed(1)}</span>
                     </td>
                     <td>
-                        <small>${shortDesc}</small>
+                        <small>${sanitize(shortDesc)}</small>
                     </td>
                     <td class="text-center">
                         <span class="badge bg-info">${devicesCount} dispositivo${devicesCount !== 1 ? 's' : ''}</span>

@@ -487,10 +487,10 @@ def test_D_dataset_asignado_por_dom_y_delegacion_intacta():
     assert "vuln-detail-btn" in src and "vuln-row" in src
 
 
-def test_D_sanitize_no_escapa_comillas_documentado():
-    """Justifica por que `sanitize()` no vale en contexto de atributo."""
+def test_D_sanitize_escapa_comillas():
+    """`sanitize()` cubre tambien los atributos (conducta: frontend/tests/)."""
     src = (FRONTEND / "js" / "config.js").read_text(encoding="utf-8")
-    assert "div.textContent" in src and "div.innerHTML" in src
+    assert "&quot;" in src and "&#39;" in src
 
 
 # ── E · trazabilidad ──

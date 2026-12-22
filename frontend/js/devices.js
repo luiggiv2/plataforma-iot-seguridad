@@ -160,7 +160,7 @@ function createDeviceCard(device) {
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <span class="small text-muted">Nivel de riesgo</span>
                             <span class="badge" style="background-color: ${riskColor}">
-                                ${device.risk_score}/100
+                                ${sanitize(device.risk_score)}/100
                             </span>
                         </div>
                     </div>
@@ -228,34 +228,34 @@ async function showDeviceDetail(deviceId) {
                             <table class="table table-sm">
                                 <tr>
                                     <td><strong>Nombre:</strong></td>
-                                    <td>${device.hostname}</td>
+                                    <td>${sanitize(device.hostname)}</td>
                                 </tr>
                                 <tr>
                                     <td><strong>Dirección IP:</strong></td>
-                                    <td>${device.ip_address}</td>
+                                    <td>${sanitize(device.ip_address)}</td>
                                 </tr>
                                 <tr>
                                     <td><strong>Dirección MAC:</strong></td>
-                                    <td>${device.mac_address || 'No disponible'}</td>
+                                    <td>${sanitize(device.mac_address || 'No disponible')}</td>
                                 </tr>
                                 <tr>
                                     <td><strong>Tipo:</strong></td>
                                     <td>
                                         <i class="fas ${getDeviceTypeIcon(device.device_type)} me-2"></i>
-                                        ${getDeviceTypeLabel(device.device_type)}
+                                        ${sanitize(getDeviceTypeLabel(device.device_type))}
                                     </td>
                                 </tr>
                                 <tr>
                                     <td><strong>Fabricante:</strong></td>
-                                    <td>${device.manufacturer || 'No disponible'}</td>
+                                    <td>${sanitize(device.manufacturer || 'No disponible')}</td>
                                 </tr>
                                 <tr>
                                     <td><strong>Modelo:</strong></td>
-                                    <td>${device.model || 'No disponible'}</td>
+                                    <td>${sanitize(device.model || 'No disponible')}</td>
                                 </tr>
                                 <tr>
                                     <td><strong>Versión de software:</strong></td>
-                                    <td>${device.firmware_version || 'No disponible'}</td>
+                                    <td>${sanitize(device.firmware_version || 'No disponible')}</td>
                                 </tr>
                                 <tr>
                                     <td><strong>Estado:</strong></td>
@@ -282,7 +282,7 @@ async function showDeviceDetail(deviceId) {
                                 <div class="d-flex justify-content-between align-items-center mb-2">
                                     <span>Nivel de riesgo:</span>
                                     <span class="badge" style="background-color: ${riskColor}">
-                                        ${device.risk_score}/100
+                                        ${sanitize(device.risk_score)}/100
                                     </span>
                                 </div>
                             </div>
@@ -329,7 +329,7 @@ async function showDeviceDetail(deviceId) {
                     <h6 class="mb-0"><i class="fas fa-file-alt me-2"></i>Descripción</h6>
                 </div>
                 <div class="card-body">
-                    <p class="mb-0">${device.description}</p>
+                    <p class="mb-0">${sanitize(device.description)}</p>
                 </div>
             </div>
             ` : ''}

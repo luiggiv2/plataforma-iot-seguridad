@@ -190,9 +190,9 @@ function hace(n, singular, plural) {
 
 function sanitize(str) {
     if (str === null || str === undefined) return '';
-    const div = document.createElement('div');
-    div.textContent = String(str);
-    return div.innerHTML;
+    // También las comillas: así sirve dentro de atributos (href="...").
+    const entidades = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(str).replace(/[&<>"']/g, c => entidades[c]);
 }
 
 /**

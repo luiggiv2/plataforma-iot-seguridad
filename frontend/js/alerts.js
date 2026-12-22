@@ -190,7 +190,7 @@ function createAlertCard(alert) {
     // El icono se pinta con el hex de la severidad: text-light (nivel "info")
     // sería invisible sobre el fondo blanco de la tarjeta.
     const severityColor = severityConfig.color;
-    const typeLabel = getTypeLabel(alert.type);
+    const typeLabel = sanitize(getTypeLabel(alert.type));
     const ageText = formatAge(alert.age_hours);
     
     return `
@@ -219,7 +219,7 @@ function createAlertCard(alert) {
                         </div>
                         <div class="text-end">
                             <div class="badge bg-light text-dark">
-                                Prioridad: ${alert.priority}
+                                Prioridad: ${sanitize(alert.priority)}
                             </div>
                         </div>
                     </div>
@@ -240,7 +240,7 @@ async function showAlertDetail(alertId) {
         const severityClass = severityConfig.badge;
         const severityIcon = severityConfig.icon;
         const severityText = severityConfig.textClass;
-        const typeLabel = getTypeLabel(alert.type);
+        const typeLabel = sanitize(getTypeLabel(alert.type));
         const friendly = buildFriendlyDescription(alert);
         // Mismo hex que la insignia de esta severidad (antes era un mapa aparte
         // con un amarillo distinto, #f0ad4e, que no coincidía con bg-warning).
@@ -270,7 +270,7 @@ async function showAlertDetail(alertId) {
             
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <strong>Prioridad:</strong> ${alert.priority}/100
+                    <strong>Prioridad:</strong> ${sanitize(alert.priority)}/100
                 </div>
                 <div class="col-md-6">
                     <strong>Estado:</strong>
@@ -318,7 +318,7 @@ async function showAlertDetail(alertId) {
             <div class="alert alert-info">
                 <i class="fas fa-check-circle me-2"></i>
                 Reconocida el ${parseApiDate(alert.acknowledged_at).toLocaleString('es')}
-                ${alert.acknowledged_by ? ` por ${alert.acknowledged_by}` : ''}
+                ${alert.acknowledged_by ? ` por ${sanitize(alert.acknowledged_by)}` : ''}
             </div>
             ` : ''}
             
@@ -326,7 +326,7 @@ async function showAlertDetail(alertId) {
             <div class="alert alert-success">
                 <i class="fas fa-check-double me-2"></i>
                 Resuelta el ${parseApiDate(alert.resolved_at).toLocaleString('es')}
-                ${alert.resolved_by ? ` por ${alert.resolved_by}` : ''}
+                ${alert.resolved_by ? ` por ${sanitize(alert.resolved_by)}` : ''}
             </div>
             ` : ''}
         `;
@@ -519,7 +519,7 @@ function buildFriendlyDescription(alert) {
 
     // Alerta de patrón/correlación (una misma amenaza que se repite muchas veces)
     if (meta.pattern_type && typeof meta.alert_count === 'number') {
-        const horas = meta.time_window_hours || 24;
+        const horas = sanitize(meta.time_window_hours || 24);
         return {
             what: `El dispositivo ${deviceName} generó ${meta.alert_count} avisos de seguridad en las últimas ${horas} horas.`,
             meaning: 'Que una misma amenaza se repita muchas veces en poco tiempo suele indicar un ataque coordinado o un dispositivo ya comprometido.',
