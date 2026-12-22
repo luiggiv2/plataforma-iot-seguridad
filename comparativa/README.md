@@ -38,7 +38,30 @@ Los datos de ET Open salen de contar las 2.508 reglas activas que limitan avisos
 - **50 % del lote:** por debajo de 40 % aumentan las falsas alarmas sin detectar más. Entre 60 % y 75 % habría algunas menos con los mismos ataques, pero la diferencia son 3 alertas en 6 horas.
 - **30 segundos:** con 120 s desaparecen las falsas alarmas de los aparatos IoT, pero cada aviso puede tardar hasta un minuto y medio más.
 
-**No se cambia ningún umbral con estos datos.** Son los mismos con los que se evalúa la plataforma: elegir aquí los mejores valores daría un resultado demasiado bueno. Los candidatos (75 % y 60–120 s) hay que confirmarlos con capturas nuevas.
+Estos datos no sirven para elegir valores nuevos: son los mismos con los que se evalúa la plataforma. Los candidatos se probaron aparte.
+
+### ¿Se pueden mejorar el 50 % y los 30 segundos?
+
+Se probaron 12 combinaciones con otros datos y una regla escrita antes de ver resultados: elegir en la partición de validación (CICIoT2023 e IoT-23) la que diera menos falsas alarmas sin perder más de 1 punto de detección media ni más de 5 en ninguna familia, y confirmarla con Edge-IIoTset, que no se había usado para esto.
+
+| Lote y porcentaje | Validación: falsas por hora de aparato | Validación: ataques (564) | Edge-IIoTset: falsas por hora de aparato | Edge-IIoTset: ataques (167) |
+|---|---|---|---|---|
+| **30 s y 50 %, actual** | **0,25** | **518** | **36,7** | **166** |
+| 30 s y 60 % | 0,14 | 518 | 36,5 | 164 |
+| 30 s y 75 % | 0,13 | 517 | 36,4 | **127** |
+| 60 s y 60 % | 0,10 | 518 | 18,4 | 163 |
+| 120 s y 50 % | 0,10 | 517 | 11,2 | 165 |
+| 120 s y 60 %, la elegida | 0,06 | 517 | 11,1 | 163 |
+
+**Se mantienen 30 segundos y 50 %.** La elegida no pasó la confirmación: en Edge-IIoTset la detección media baja 3,1 puntos y la de DoS, 11 (un episodio de 9). Además:
+
+- **El 75 % queda descartado:** pierde 39 de los 166 ataques que hoy se detectan.
+- **Alargar el lote sobre todo junta avisos:** en Edge-IIoTset los casos con alguna falsa alarma apenas bajan, de 405 a 389. La plataforma ya junta las repeticiones, y el aviso pasaría de 30 a 120 segundos.
+- **El problema de fondo no es el umbral.** Con aparatos que el modelo no conoce, las falsas alarmas siguen siendo muchas con cualquier combinación. Eso pide ajustarse a cada casa.
+
+Límites: las familias tienen pocos episodios, sobre todo DoS en Edge-IIoTset (9), y la validación también se usó para ajustar el modelo.
+
+### Equipos que no son IoT
 
 Contando todos los equipos, también ordenadores y otros de fondo, las falsas alarmas suben a **38 por hora**, antes de juntar las repetidas. Es el punto más débil de la plataforma.
 
@@ -88,6 +111,7 @@ Lectura:
 ```bash
 ./ejecutar.sh CARPETA_CAPTURAS SALIDA        # Docker y Zeek; las capturas no salen del equipo
 ../backend/.venv/bin/python comparar.py CARPETA_FLUJOS SALIDA
+python elegir_umbrales.py --help             # otros umbrales con datos de validación
 ```
 
 Las capturas de las casas son privadas y no se distribuyen. Las reglas ET Open cambian a diario, así que otra fecha puede dar otro resultado.
