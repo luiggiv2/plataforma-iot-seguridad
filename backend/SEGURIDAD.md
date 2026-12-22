@@ -89,7 +89,7 @@ Callar un aviso puede ocultar un ataque, así que la regla se midió con `backen
 «Intenso» es llegar a 10 conexiones sospechosas en 30 segundos. Cada caso es una falsa alarma real cruzada con un ataque del mismo tipo.
 
 - **Riesgo que queda:** un ataque de pocas conexiones (una inyección, por ejemplo) no se distingue por intensidad de una falsa alarma. No avisa hasta que acaba el silencio, y por eso el primero dura solo 1 hora. Queda anotado en la alerta.
-- **Límites de la medida:** solo hay dos ataques intensos (Mirai y Slowloris) y los casos no son independientes. La captura más larga dura 104 minutos, así que los plazos de 8 y 24 horas son un criterio de prudencia, no un resultado.
+- **Límites de la medida:** solo hay dos ataques intensos (Mirai y Slowloris) y los casos no son independientes. La captura más larga dura 104 minutos, así que los plazos de 8 y 24 horas son un criterio de prudencia, no un resultado. La primera hora coincide con el valor por defecto de Zeek y el máximo de las reglas ET Open ([comparativa](../comparativa/README.md)).
 
 ## 4. Lista de comprobación antes de abrirla fuera de casa
 

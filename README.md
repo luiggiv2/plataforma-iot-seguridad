@@ -129,6 +129,8 @@ Si se olvida la contraseña: `python cuenta.py restablecer`, en `backend/`.
 
 Para probarlo sin aparatos, con el servidor en marcha: `python simular_ataque.py`, en `reconocimiento/`. No envía nada a la red.
 
+Los umbrales y su comparación con Suricata, Snort, Zeek y Wazuh están en [`comparativa/`](comparativa/README.md).
+
 ### Cuánto se guardan los datos
 
 | Datos | Plazo | Ajuste en `.env` |
