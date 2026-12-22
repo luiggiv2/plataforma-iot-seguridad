@@ -19,6 +19,7 @@ from app.models.vulnerability import Vulnerability
 from app.models.device_vulnerability import DeviceVulnerability, VulnerabilityStatus
 from app.models.alert import Alert, AlertType, AlertSeverity, AlertStatus
 from app.services.device_service import DeviceService
+from app.services.riesgo import EPSS_ALTO, abierta, comprobada, orden_urgencia
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -56,6 +57,7 @@ def status_variants(status) -> list:
 
 # Palabras que distinguen a un modelo de otro: «Hue Bridge Pro» no es «Hue Bridge».
 _VARIANTES = {"pro", "plus", "sl", "mini", "max", "lite", "ultra", "se", "hub", "gen2", "gen3"}
+_AL_DIA = "En casa indicaron que el software está al día"
 _YA_NO_COINCIDE = "Ya no coincide con el modelo o la versión del aparato"
 
 
@@ -213,7 +215,8 @@ class CorrelationService:
         """
         # Comparación numérica por partes ("1.10" > "1.9"); antes era de texto.
         def clave(v: str):
-            partes = re.findall(r"\d+", v or "")
+            # «1.1.15 Build 211130»: la fecha de compilación no es parte de la versión.
+            partes = re.findall(r"\d+", re.split(r"\bbuild\b|\brel\b", v or "", flags=re.I)[0])
             return tuple(int(x) for x in partes) if partes else (v or "",)
 
         def menor(a: str, b: str) -> bool:
@@ -275,15 +278,13 @@ class CorrelationService:
         logger.info(f"Vínculo creado: Device {device_id} - Vulnerability {vulnerability_id}")
         return device_vuln
     
-    def correlate_device(self, device_id: int, create_alerts: bool = True,
-                         agrupar_posibles: bool = False) -> Tuple[int, int]:
+    def correlate_device(self, device_id: int, create_alerts: bool = True) -> Tuple[int, int]:
         """
         Correlaciona un dispositivo con todas las vulnerabilidades aplicables
         
         Args:
             device_id: ID del dispositivo
             create_alerts: Si True, crea alertas para nuevas vulnerabilidades
-            agrupar_posibles: una sola alerta para todas las que no se pudieron comprobar
             
         Returns:
             Tupla (nuevas_vulnerabilidades, alertas_creadas)
@@ -299,30 +300,28 @@ class CorrelationService:
                     self.db.query(DeviceVulnerability).filter(DeviceVulnerability.device_id == device.id)}
         nuevas_vulnerabilidades = 0
         alertas_creadas = 0
-        posibles = []
 
         for vuln in self.match_device_to_cves(device):
             base = self._match_basis(device, vuln) or "descripcion"
             nota = (f"Correlación automática; coincidencia: {base}"
                     + ("" if base == "version" else " (posible: versión no comprobada)"))
             previo = vinculos.get(vuln.id)
+            avisar = base == "version"
             if previo is None:
                 self.link_device_to_vulnerability(device_id=device.id, vulnerability_id=vuln.id, notes=nota)
-            elif _YA_NO_COINCIDE in (previo.notes or ""):
+                nuevas_vulnerabilidades += 1
+            elif _YA_NO_COINCIDE in (previo.notes or "") or (_AL_DIA in (previo.notes or "") and avisar):
                 previo.status, previo.resolved_at, previo.notes = VulnerabilityStatus.OPEN.value, None, nota
+                nuevas_vulnerabilidades += 1
+            elif abierta(previo) and (previo.notes or "").startswith("Correlación automática") and previo.notes != nota:
+                previo.notes = nota     # se supo la versión: pasa de posible a comprobada, o al revés
             else:
                 continue
-            nuevas_vulnerabilidades += 1
-            if not create_alerts:
-                continue
-            if agrupar_posibles and base != "version":
-                posibles.append(vuln)
-            elif self._create_vulnerability_alert(device, vuln, base):
+            if create_alerts and avisar and self._create_vulnerability_alert(device, vuln, base):
                 alertas_creadas += 1
 
-        if posibles:
-            self._alerta_de_posibles(device, posibles)
-            alertas_creadas += 1
+        self.db.flush()
+        alertas_creadas += self._poner_al_dia_alerta_de_posibles(device, create_alerts)
         self.db.commit()
 
         # Actualizar risk score del dispositivo
@@ -346,24 +345,68 @@ class CorrelationService:
         for a in self.db.query(Alert).filter(Alert.device_id == device.id,
                                              Alert.alert_type == AlertType.VULNERABILITY_FOUND,
                                              Alert.status.in_([AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED])):
-            grupo = set((a.alert_metadata or {}).get("vulnerabilidades") or [])
-            if a.vulnerability_id in cerradas or (grupo and grupo <= cerradas):
-                a.status, a.resolved, a.resolved_at = AlertStatus.RESOLVED, True, ahora
+            if a.vulnerability_id in cerradas:
+                self._resolver(a)
 
-    def _alerta_de_posibles(self, device: Device, vulns: List[Vulnerability]) -> None:
-        nombre = device.hostname or device.mac_address
-        n = len(vulns)
+    @staticmethod
+    def _resolver(alerta: Alert) -> None:
+        alerta.status, alerta.resolved, alerta.resolved_at = AlertStatus.RESOLVED, True, datetime.utcnow()
+
+    def retirar_posibles(self, device: Device) -> int:
+        """La persona comprobó que el aparato está actualizado."""
+        posibles = [dv for dv in device.vulnerabilities if abierta(dv) and not comprobada(dv)]
+        for dv in posibles:
+            dv.status, dv.notes = VulnerabilityStatus.ACCEPTED_RISK.value, f"{_AL_DIA} ({datetime.utcnow():%Y-%m-%d})"
+        self.db.flush()
+        self._poner_al_dia_alerta_de_posibles(device, crear=False)
+        self.db.flush()
+        return len(posibles)
+
+    def _poner_al_dia_alerta_de_posibles(self, device: Device, crear: bool) -> int:
+        """Una sola alerta por aparato para todas las fallas sin comprobar. Devuelve cuántas creó."""
+        vulns = sorted((dv.vulnerability for dv in self.db.query(DeviceVulnerability).filter(
+                        DeviceVulnerability.device_id == device.id) if abierta(dv) and not comprobada(dv)),
+                       key=orden_urgencia, reverse=True)
+        activas = self.db.query(Alert).filter(
+            Alert.device_id == device.id, Alert.alert_type == AlertType.VULNERABILITY_FOUND,
+            Alert.status.in_([AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED])).all()
+        alerta = None
+        for a in activas:
+            if "vulnerabilidades" in (a.alert_metadata or {}):
+                alerta = a
+            elif a.vulnerability_id in {v.id for v in vulns}:
+                self._resolver(a)       # era una alerta suelta de una que ahora va en el grupo
+        if not vulns:
+            if alerta:
+                self._resolver(alerta)
+            return 0
+        ids = [v.id for v in vulns]
+        if alerta is None and not crear:
+            return 0
+        nombre, n = device.hostname or device.mac_address, len(vulns)
+        urgentes = [v for v in vulns if v.exploited_since or (v.epss or 0) >= EPSS_ALTO]
         lista = ", ".join(v.cve_id for v in vulns[:10]) + (f" y {n - 10} más" if n > 10 else "")
-        self.db.add(Alert(
-            alert_type=AlertType.VULNERABILITY_FOUND, severity=AlertSeverity.MEDIUM, device_id=device.id,
+        datos = dict(
+            severity=AlertSeverity.MEDIUM if urgentes else AlertSeverity.LOW,
             title=f"{n} {'posible falla conocida' if n == 1 else 'posibles fallas conocidas'} en {nombre}",
-            description=(f"Hay fallas publicadas para {device.manufacturer} {device.model}. El aparato no dice qué "
-                         "versión de software tiene o la falla no indica a cuáles afecta, así que puede que no le "
-                         "afecten.\n\nQué hacer: abre la aplicación del aparato y comprueba si hay una "
-                         f"actualización.\n\nFallas: {lista}."),
-            status=AlertStatus.ACTIVE, acknowledged=False, resolved=False,
+            description=(f"Hay fallas publicadas para {device.manufacturer} {device.model}. No se sabe si este aparato "
+                         "tiene una versión de software afectada, así que puede que no le afecten.\n\n"
+                         + (f"Conviene comprobarlo pronto: {len(urgentes)} de ellas "
+                            f"{'es' if len(urgentes) == 1 else 'son'} de las que se suelen atacar.\n\n" if urgentes else "")
+                         + "Qué hacer: abre la aplicación del aparato y busca actualizaciones. Después, en "
+                           "«Dispositivos», apunta la versión en «Corregir datos» o pulsa «Ya está al día».\n\n"
+                           f"Fallas: {lista}."),
             alert_metadata={"detection_method": "automatic_correlation", "aplicabilidad_comprobada": False,
-                            "vulnerabilidades": [v.id for v in vulns]}))
+                            "vulnerabilidades": ids})
+        if alerta is None:
+            self.db.add(Alert(alert_type=AlertType.VULNERABILITY_FOUND, device_id=device.id,
+                              status=AlertStatus.ACTIVE, acknowledged=False, resolved=False, **datos))
+            return 1
+        if set(ids) - set(alerta.alert_metadata.get("vulnerabilidades") or []):
+            alerta.status, alerta.acknowledged = AlertStatus.ACTIVE, False      # hay alguna nueva
+        for campo, valor in datos.items():
+            setattr(alerta, campo, valor)
+        return 0
 
     def correlate_all_devices(self, create_alerts: bool = True) -> Dict:
         """
@@ -440,7 +483,9 @@ class CorrelationService:
             "unknown": AlertSeverity.INFO
         }
         
-        alert_severity = severity_map.get(vulnerability.severity, AlertSeverity.MEDIUM)
+        alert_severity = severity_map.get((vulnerability.severity or "").lower(), AlertSeverity.MEDIUM)
+        if vulnerability.exploited_since:
+            alert_severity = AlertSeverity.CRITICAL
         comprobada = match_basis == "version"
         nombre = device.hostname or device.mac_address
         
@@ -457,6 +502,9 @@ class CorrelationService:
                    if comprobada else
                    "No se pudo comprobar la versión de software del dispositivo: es una posible "
                    "coincidencia y puede que no le afecte.\n")
+                + ("Hay ataques reales que usan esta falla (catálogo de CISA).\n" if vulnerability.exploited_since else "")
+                + "\nQué hacer: actualiza el aparato desde su aplicación. Si el fabricante ya no publica "
+                  "actualizaciones, desconéctalo de internet o cámbialo.\n"
                 + f"\nGravedad publicada (CVSS): {vulnerability.cvss_score} de 10. Mide lo seria que es la "
                   f"falla en general, no el riesgo en este hogar.\n\n"
                   f"Descripción (NVD): {(vulnerability.description or '')[:200]}..."

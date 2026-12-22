@@ -107,7 +107,7 @@
             <div class="col-md-3 mb-3">
                 <div class="card border-0 shadow-sm border-warning">
                     <div class="card-body">
-                        <h6 class="text-warning mb-2">Con Vulnerabilidades</h6>
+                        <h6 class="text-warning mb-2">Con fallas comprobadas</h6>
                         <h2 class="mb-0 text-warning" id="vulnCount">--</h2>
                         <small class="text-muted">Requieren atención</small>
                     </div>
@@ -164,7 +164,7 @@
                                 <label class="form-label">Salud</label>
                                 <select class="form-select" id="healthFilter">
                                     <option value="">Todos</option>
-                                    <option value="HEALTHY">Saludable</option>
+                                    <option value="HEALTHY">Sin problemas</option>
                                     <option value="ATTENTION">Atención</option>
                                     <option value="WARNING">Advertencia</option>
                                     <option value="CRITICAL">Crítico</option>
@@ -254,6 +254,9 @@
                     <label class="form-label" for="fichaModelo">Modelo</label>
                     <input class="form-control" id="fichaModelo" maxlength="255" placeholder="Tapo C200">
                     <div class="form-text mb-3">Suele estar en la etiqueta del aparato. Con la marca y el modelo se buscan sus fallas conocidas.</div>
+                    <label class="form-label" for="fichaVersion">Versión de software (si la sabes)</label>
+                    <input class="form-control" id="fichaVersion" maxlength="100" placeholder="1.4.6">
+                    <div class="form-text mb-3">La muestra la aplicación del aparato. Sirve para saber qué fallas le afectan de verdad.</div>
                     <label class="form-label" for="fichaIp">Dirección IP</label>
                     <input class="form-control" id="fichaIp" maxlength="45" placeholder="192.168.1.20">
                     <div class="text-danger mt-3" id="fichaError" role="alert"></div>
@@ -270,7 +273,7 @@
     <script src="lib/bootstrap/bootstrap.bundle.min.js"></script>
     
     <!-- Custom JS -->
-    <script src="js/config.js?v=11"></script>
-    <script src="js/devices.js?v=11"></script>
+    <script src="js/config.js?v=12"></script>
+    <script src="js/devices.js?v=12"></script>
 </body>
 </html>

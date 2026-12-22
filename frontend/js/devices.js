@@ -114,8 +114,10 @@ function etiquetaReconocimiento(d) {
 
 function estadoBusqueda(d) {
     const e = d.recognition?.busqueda?.estado;
+    const porComprobar = d.possible_vulnerabilities;
     if (e === 'buscando') return '<i class="fas fa-spinner fa-spin me-1"></i>Buscando fallas conocidas…';
     if (e === 'sin_conexion') return 'No se pudieron buscar sus fallas. Se volverá a intentar.';
+    if (porComprobar) return `<i class="fas fa-search me-1"></i>${porComprobar} falla${porComprobar === 1 ? '' : 's'} posible${porComprobar === 1 ? '' : 's'} por comprobar`;
     return d.recognition && !d.model ? 'Sin modelo no se pueden buscar sus fallas.' : '';
 }
 
@@ -132,6 +134,14 @@ async function noLoReconozco(id) {
     try { await responderReconocimiento(id, { reconocido: false }); } catch (e) { showError(e.message); }
 }
 
+async function yaEstaAlDia(id) {
+    try {
+        await apiRequest(`/api/devices/${id}/up-to-date`, { method: 'POST', body: '{}' });
+        bootstrap.Modal.getInstance(document.getElementById('deviceDetailModal')).hide();
+        await loadDevices();
+    } catch (e) { showError(e.message); }
+}
+
 // Una misma ventana para corregir un aparato y para añadir uno a mano.
 let editando = null;
 function abrirFicha(d) {
@@ -140,6 +150,7 @@ function abrirFicha(d) {
     document.getElementById('fichaNombre').value = d?.hostname || '';
     document.getElementById('fichaMarca').value = d?.manufacturer || '';
     document.getElementById('fichaModelo').value = d?.model || '';
+    document.getElementById('fichaVersion').value = d?.firmware_version || '';
     const tipo = document.getElementById('fichaTipo');
     tipo.innerHTML = Object.entries(TIPOS_DISPOSITIVO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
     tipo.value = d && TIPOS_DISPOSITIVO[d.device_type] ? d.device_type : 'unknown';
@@ -159,7 +170,7 @@ function editarDetalle() {
 async function guardarFicha() {
     const v = id => document.getElementById(id).value.trim();
     const error = document.getElementById('fichaError');
-    const datos = { name: v('fichaNombre'), device_type: v('fichaTipo'), manufacturer: v('fichaMarca'), model: v('fichaModelo') };
+    const datos = { name: v('fichaNombre'), device_type: v('fichaTipo'), manufacturer: v('fichaMarca'), model: v('fichaModelo'), firmware_version: v('fichaVersion') };
     if (!datos.name) { error.textContent = 'Escribe un nombre.'; return; }
     if (editando === null && !v('fichaIp')) { error.textContent = 'Escribe la dirección IP.'; return; }
     try {
@@ -298,7 +309,7 @@ function createDeviceCard(device) {
                             </div>
                         </div>
                         <div class="col-4">
-                            <div class="small text-muted">Vulnerabilidades</div>
+                            <div class="small text-muted">Fallas</div>
                             <div class="h5 mb-0 ${device.open_vulnerabilities > 0 ? 'text-warning' : 'text-muted'}">
                                 ${device.open_vulnerabilities}
                             </div>
@@ -426,7 +437,7 @@ async function showDeviceDetail(deviceId) {
                                     <div class="h2 mb-0 ${openVulns > 0 ? 'text-warning' : 'text-muted'}">
                                         ${openVulns}
                                     </div>
-                                    <div class="small text-muted">Vulnerabilidades</div>
+                                    <div class="small text-muted">Fallas comprobadas</div>
                                 </div>
                                 <div class="col-4">
                                     <div class="h2 mb-0 text-info">
@@ -449,6 +460,22 @@ async function showDeviceDetail(deviceId) {
                 </div>
             </div>
             
+            ${(device.reasons || []).length ? `
+            <div class="card mb-3">
+                <div class="card-header bg-light">
+                    <h6 class="mb-0"><i class="fas fa-clipboard-check me-2"></i>Por qué y qué hacer</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="mb-0">${device.reasons.map(t => `<li>${sanitize(t)}</li>`).join('')}</ul>
+                    ${(device.what_to_do || []).length ? `<hr><ol class="mb-0">${device.what_to_do.map(t => `<li>${sanitize(t)}</li>`).join('')}</ol>` : ''}
+                    ${stats.possible_vulnerabilities ? `
+                    <button class="btn btn-outline-success mt-3 cambia-datos" data-accion="yaEstaAlDia" data-arg="${device.id}">
+                        <i class="fas fa-check me-1"></i>Ya está al día
+                    </button>` : ''}
+                </div>
+            </div>
+            ` : ''}
+
             ${device.description ? `
             <div class="card mb-3">
                 <div class="card-header bg-light">
@@ -555,7 +582,7 @@ function getHealthIcon(health) {
 // Etiqueta del estado de salud en español (el API lo devuelve en inglés).
 function getHealthLabel(health) {
     const labels = {
-        'HEALTHY': 'Saludable',
+        'HEALTHY': 'Sin problemas',
         'ATTENTION': 'Atención',
         'WARNING': 'Advertencia',
         'CRITICAL': 'Crítico'
@@ -649,4 +676,4 @@ function showError(message) {
     if (_t) _t.textContent = String(message ?? '');
 }
 
-registrarAcciones({ loReconozco, noLoReconozco, corregir, anadirAparato, editarDetalle, guardarFicha, applyFilters, clearFilters, refreshDevices, showDeviceDetail, viewDeviceAlerts, viewDeviceVulnerabilities });
+registrarAcciones({ yaEstaAlDia, loReconozco, noLoReconozco, corregir, anadirAparato, editarDetalle, guardarFicha, applyFilters, clearFilters, refreshDevices, showDeviceDetail, viewDeviceAlerts, viewDeviceVulnerabilities });

@@ -19,8 +19,9 @@ from pydantic import BaseModel, Field, IPvAnyAddress
 from app.database import get_db
 from app.services import reconocimiento
 from app.services.historial import anotar
+from app.services.riesgo import evaluar
 from app.services.correlation_service import CorrelationService
-from app.services.device_service import DeviceService, compute_risk_score
+from app.services.device_service import DeviceService
 from app.services.alert_service import AlertService
 from app.models.device import Device
 from app.tasks.buscar_fallas import buscar_fallas
@@ -64,6 +65,7 @@ class Respuesta(BaseModel):
     device_type: Optional[str] = Field(None, max_length=100)
     manufacturer: Optional[str] = Field(None, max_length=255)
     model: Optional[str] = Field(None, max_length=255)
+    firmware_version: Optional[str] = Field(None, max_length=100)
 
 from app.config import settings
 
@@ -184,7 +186,7 @@ def list_devices(
             devices = [d for d in devices if d.device_type == device_type]
         
         if risk_threshold is not None:
-            devices = [d for d in devices if d.risk_score >= risk_threshold]
+            devices = [d for d in devices if evaluar(d)["puntos"] >= risk_threshold]
         
         if has_vulnerabilities is not None:
             if has_vulnerabilities:
@@ -282,7 +284,7 @@ def recognize_device(
         device = db.get(Device, device_id)
         if not device:
             raise HTTPException(status_code=404, detail=f"Dispositivo {device_id} no encontrado")
-        antes = (device.manufacturer, device.model)
+        antes, version_nueva = (device.manufacturer, device.model), False
         if respuesta.reconocido:
             device.hostname = (respuesta.name or "").strip() or device.hostname
             for campo in ("device_type", "manufacturer", "model"):
@@ -292,9 +294,13 @@ def recognize_device(
         cambio = (device.manufacturer, device.model) != antes
         if cambio:
             device.firmware_version = None   # era la del modelo anterior
+        if respuesta.reconocido and respuesta.firmware_version is not None:
+            version = respuesta.firmware_version.strip() or None
+            version_nueva = version != device.firmware_version
+            device.firmware_version = version
         reconocimiento.responder(db, device, respuesta.reconocido)
-        if cambio:
-            CorrelationService(db).correlate_device(device.id, agrupar_posibles=True)
+        if cambio or version_nueva:
+            CorrelationService(db).correlate_device(device.id)
         if reconocimiento.necesita_busqueda(device, cambio):
             reconocimiento.guardar_ficha(device, busqueda={"estado": "buscando",
                                                            "cuando": datetime.utcnow().isoformat()})
@@ -310,6 +316,32 @@ def recognize_device(
     except Exception as e:
         db.rollback()
         raise internal_error("Error guardando la respuesta", e)
+
+
+@router.post("/{device_id}/up-to-date")
+def mark_up_to_date(
+    device_id: int = Path(..., description="ID del dispositivo"),
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """
+    «Ya está al día»: retira las fallas posibles. Las comprobadas siguen abiertas.
+    """
+    try:
+        device = db.get(Device, device_id)
+        if not device:
+            raise HTTPException(status_code=404, detail=f"Dispositivo {device_id} no encontrado")
+        n = CorrelationService(db).retirar_posibles(device)
+        anotar(db, "dispositivo_al_dia",
+               f"Se indicó que «{device.hostname}» tiene el software al día ({n} fallas posibles retiradas)",
+               device_id=device.id)
+        db.commit()
+        db.refresh(device)
+        return {"device": format_device_summary(device)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error guardando la revisión", e)
 
 
 @router.get("/{device_id}")
@@ -331,13 +363,7 @@ def get_device_details(
         from app.models.alert import AlertStatus
         active_alerts = [a for a in device.alerts if a.status in [AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED]]
         
-        # Obtener vulnerabilidades abiertas
-        open_vulns = [dv for dv in device.vulnerabilities if dv.status in ('open', 'OPEN')]
-
-        # Score de riesgo calculado EN VIVO (refleja alertas + vulnerabilidades actuales,
-        # no el valor persistido que podía quedar obsoleto en 0)
-        open_vuln_severities = [dv.vulnerability.severity for dv in open_vulns if dv.vulnerability]
-        risk = compute_risk_score(open_vuln_severities, len(active_alerts), device.status, device.last_seen)
+        r = evaluar(device)
 
         # Obtener recomendaciones pendientes
         pending_recs = [r for r in device.recommendations if r.status == 'pending']
@@ -352,7 +378,10 @@ def get_device_details(
             "model": device.model,
             "firmware_version": device.firmware_version,
             "status": device.status.value if hasattr(device.status, 'value') else device.status,
-            "risk_score": risk,
+            "risk_score": r["puntos"],
+            "reasons": r["motivos"],
+            "what_to_do": r["que_hacer"],
+            "recognition": reconocimiento.ficha(device) or None,
             "first_seen": device.first_seen.isoformat() if device.first_seen else None,
             "last_seen": device.last_seen.isoformat() if device.last_seen else None,
             "device_metadata": device.device_metadata,
@@ -362,15 +391,12 @@ def get_device_details(
                 "total_alerts": len(device.alerts),
                 "active_alerts": len(active_alerts),
                 "total_vulnerabilities": len(device.vulnerabilities),
-                "open_vulnerabilities": len(open_vulns),
+                "open_vulnerabilities": r["comprobadas"],
+                "possible_vulnerabilities": r["posibles"],
                 "pending_recommendations": len(pending_recs),
                 "traffic_analyses": len(device.traffic_analyses)
             },
-            "health_status": get_device_health_status(
-                risk,
-                len(active_alerts),
-                len(open_vulns)
-            )
+            "health_status": r["nivel"]
         }
         
     except HTTPException:
@@ -851,16 +877,7 @@ def get_device_recommendations(
 
 def format_device_summary(device: Device) -> Dict[str, Any]:
     """Formatea un dispositivo para respuesta resumida."""
-    from app.models.alert import AlertStatus
-    active_alerts = len([a for a in device.alerts if a.status in [AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED]])
-    open_vuln_list = [dv for dv in device.vulnerabilities if dv.status in ('open', 'OPEN')]
-    open_vulns = len(open_vuln_list)
-
-    # Score de riesgo calculado EN VIVO (refleja alertas + vulnerabilidades actuales,
-    # no el valor persistido que podía quedar obsoleto en 0)
-    open_vuln_severities = [dv.vulnerability.severity for dv in open_vuln_list if dv.vulnerability]
-    risk = compute_risk_score(open_vuln_severities, active_alerts, device.status, device.last_seen)
-
+    r = evaluar(device)
     return {
         "id": device.id,
         "hostname": device.hostname,
@@ -869,31 +886,14 @@ def format_device_summary(device: Device) -> Dict[str, Any]:
         "device_type": device.device_type,
         "manufacturer": device.manufacturer,
         "model": device.model,
+        "firmware_version": device.firmware_version,
         "status": device.status,
-        "risk_score": risk,
+        "risk_score": r["puntos"],
+        "reasons": r["motivos"],
         "last_seen": device.last_seen.isoformat() if device.last_seen else None,
-        "active_alerts": active_alerts,
-        "open_vulnerabilities": open_vulns,
-        "health_status": get_device_health_status(
-            risk,
-            active_alerts,
-            open_vulns
-        ),
+        "active_alerts": r["alertas"],
+        "open_vulnerabilities": r["comprobadas"],
+        "possible_vulnerabilities": r["posibles"],
+        "health_status": r["nivel"],
         "recognition": reconocimiento.ficha(device) or None,
     }
-
-
-def get_device_health_status(
-    risk_score: float,
-    active_alerts: int,
-    open_vulns: int
-) -> str:
-    """Determina el estado de salud de un dispositivo."""
-    if risk_score >= 80 or active_alerts >= 5 or open_vulns >= 3:
-        return "CRITICAL"
-    elif risk_score >= 60 or active_alerts >= 3 or open_vulns >= 2:
-        return "WARNING"
-    elif risk_score >= 40 or active_alerts >= 1 or open_vulns >= 1:
-        return "ATTENTION"
-    else:
-        return "HEALTHY"

@@ -151,7 +151,7 @@ const CONFIG = {
     // Configuración de estado de salud
     HEALTH_STATUS_CONFIG: {
         HEALTHY: {
-            label: 'Saludable',
+            label: 'Sin problemas',
             color: '#198754',
             icon: 'fa-check-circle',
             badge: 'success'

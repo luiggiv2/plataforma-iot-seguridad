@@ -438,7 +438,7 @@ def _overall_status(device_vulnerabilities) -> str:
     estados = [normalize_status(dv.status) for dv in device_vulnerabilities]
     if not estados:
         return "OPEN"
-    if all(e == VulnerabilityStatus.RESOLVED.value for e in estados):
+    if all(e in (VulnerabilityStatus.RESOLVED.value, VulnerabilityStatus.ACCEPTED_RISK.value) for e in estados):
         return "PATCHED"
     if any(e == VulnerabilityStatus.IN_PROGRESS.value for e in estados):
         return "MITIGATED"

@@ -214,6 +214,7 @@ def nvd(db, monkeypatch):
     monkeypatch.setattr(tarea, "SessionLocal", lambda: db)
     monkeypatch.setattr(db, "close", lambda: None)
     monkeypatch.setattr(tarea, "PAUSA", 0)
+    monkeypatch.setattr(tarea.explotacion, "_bajar", lambda url, **k: None)
     monkeypatch.setattr(NVDService, "_make_request", lambda self, url, params: respuestas["valor"])
     return respuestas
 

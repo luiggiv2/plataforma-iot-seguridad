@@ -117,6 +117,8 @@ python simular.py            # aparecen uno a uno en «Dispositivos»
 python simular.py --borrar   # los quita
 ```
 
+**Nivel de riesgo** (`backend/app/services/riesgo.py`). Cuentan las fallas comprobadas y los ataques sin resolver; las posibles se muestran como pendientes, sin sumar. Una falla pesa más si se puede atacar desde internet, si es probable que se ataque ([EPSS](https://www.first.org/epss/)) y, sobre todo, si ya hay ataques reales ([catálogo KEV de CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)). Manda lo más grave: muchos avisos leves no suman un «crítico». Los pesos son un criterio de prudencia, no una probabilidad medida. Esta fórmula sustituye en la v2 a la de la tesis; el detector y el recomendador no cambian.
+
 Límites: el fabricante sale de la lista pública de direcciones MAC del IEEE (`backend/app/data/`); el tipo y el modelo, solo si el aparato los anuncia y hay una regla para él. Los móviles cambian de dirección y pueden aparecer repetidos. Los aciertos con aparatos reales no se han medido todavía.
 
 ## Enviar tráfico
@@ -242,7 +244,7 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 526 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 547 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
 | Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |

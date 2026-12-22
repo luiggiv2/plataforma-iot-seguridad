@@ -11,6 +11,7 @@ from datetime import datetime
 from app.config import settings
 from app.database import SessionLocal
 from app.models.device import Device
+from app.services import explotacion
 from app.services.correlation_service import CorrelationService
 from app.services.nvd_service import NVDService
 from app.services.reconocimiento import guardar_ficha
@@ -67,7 +68,9 @@ def buscar_fallas(device_id: int) -> None:
             device = db.get(Device, device_id)
             if device is None:
                 return
-            nuevas, _ = CorrelationService(db).correlate_device(device_id, agrupar_posibles=True)
+            correlacion = CorrelationService(db)
+            explotacion.actualizar(db, correlacion.match_device_to_cves(device))
+            nuevas, _ = correlacion.correlate_device(device_id)
             if (device.manufacturer, device.model) == (marca, modelo):
                 _anotar_estado(db, device, "lista" if completa else "sin_conexion")
             logger.info("Fallas de %s %s: %s nuevas", marca, modelo, nuevas)
