@@ -106,7 +106,7 @@ backend/
 │   └── utils/
 ├── cve_baseline/          # Línea base de CVE por categoría de dispositivo
 ├── tests/
-├── requirements.txt, requirements.lock.txt
+├── requirements.txt, requirements.lock.txt, requirements-dev.txt
 ├── run_server.py
 ├── SEGURIDAD.md
 └── .env.example
@@ -232,6 +232,7 @@ python -c "from app.config import validate_paths; print(validate_paths())"
 |---|---|
 | `requirements.txt` | **Dependencias directas**, todas con versión exacta (`==`) coincidente con el lock |
 | `requirements.lock.txt` | **Entorno transitivo completo**, reproducible |
+| `requirements-dev.txt` | El lock más lo necesario para ejecutar las pruebas |
 
 Para reproducir el entorno auditado, **use el lock**:
 

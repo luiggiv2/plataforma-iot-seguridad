@@ -324,7 +324,8 @@ class TestSuiteIsolation:
 
         review_logger = traffic.review_logger
         file_handlers = [h for h in review_logger.handlers
-                         if isinstance(h, logging.FileHandler)]
+                         if isinstance(h, logging.FileHandler)
+                         and h.baseFilename != os.devnull]   # el que añade pytest 9
         assert file_handlers == [], (
             "el logger de revisiones no debe tener handler de archivo durante la suite"
         )

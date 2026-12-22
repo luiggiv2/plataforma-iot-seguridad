@@ -406,10 +406,12 @@ def test_jose_y_passlib_retirados_de_ambos_ficheros():
         assert re.search(r"^passlib", txt, re.M) is None, f"passlib sigue en {f}"
 
 
-def test_transitivos_no_retirados_por_error():
-    lock = (BACKEND / "requirements.lock.txt").read_text(encoding="utf-8").lower()
-    for p in ("bcrypt", "cryptography", "ecdsa", "rsa", "pyasn1", "cffi", "pycparser"):
-        assert re.search(rf"^{p}==", lock, re.M), f"{p} fue retirado por error"
+def test_dependencias_sin_uso_no_vuelven():
+    """Ninguna se importa en el backend y varias acumulaban avisos de seguridad."""
+    for f in ("requirements.txt", "requirements.lock.txt"):
+        nombres = _parse(BACKEND / f)
+        for p in ("aiohttp", "python-multipart", "asyncpg", "loguru", "ecdsa", "rsa", "pyasn1"):
+            assert p not in nombres, f"{p} vuelve a estar en {f}"
 
 
 def test_sklearn_sigue_pineado_en_1_7_2():
