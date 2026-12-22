@@ -19,7 +19,7 @@ spec.loader.exec_module(ev)
 
 class Respuesta:
     def __init__(self, codigo=200):
-        self.status_code, self.text = codigo, ""
+        self.status_code, self.text, self.headers = codigo, "", {}
 
     def json(self):
         return {"summary": {"malicious_count": 0, "attack_types": {}}}

@@ -159,7 +159,6 @@ Ver [`tests/README.md`](tests/README.md).
 Una vez que el servidor esté corriendo, acceder a:
 
 - **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
 - **OpenAPI JSON**: http://localhost:8000/openapi.json
 
 ## 🔐 Seguridad

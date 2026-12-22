@@ -203,6 +203,9 @@ class Emisor:
             return False
         ms = (time.perf_counter() - t0) * 1000
         if r.status_code in HTTP_REINTENTABLE:
+            pausa = r.headers.get("Retry-After", "")
+            if pausa.isdigit():
+                self.espera = min(max(float(pausa), ESPERA_MIN), ESPERA_MAX)
             return False
         if r.status_code != 200:
             print(f"  [{etiqueta}] HTTP {r.status_code}: {r.text[:300]}", file=sys.stderr)

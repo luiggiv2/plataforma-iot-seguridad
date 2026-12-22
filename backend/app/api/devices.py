@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel
 
 from app.database import get_db
+from app.services.historial import anotar
 from app.services.device_service import DeviceService, compute_risk_score
 from app.services.alert_service import AlertService
 from app.models.device import Device
@@ -100,6 +101,8 @@ def create_device(
         )
         
         db.add(device)
+        db.flush()
+        anotar(db, "dispositivo_creado", f"Se añadió el dispositivo «{device.hostname}»", device_id=device.id)
         db.commit()
         db.refresh(device)
         
@@ -466,6 +469,7 @@ def update_device(
             device.status = DeviceStatus(status.lower())
         
         device.updated_at = datetime.utcnow()
+        anotar(db, "dispositivo_cambiado", f"Se cambiaron los datos de «{device.hostname}»", device_id=device.id)
         db.commit()
         db.refresh(device)
         
@@ -505,6 +509,8 @@ def delete_device(
         
         # Eliminar dispositivo
         db.delete(device)
+        anotar(db, "dispositivo_eliminado", f"Se eliminó el dispositivo «{device_info['hostname']}»",
+               device_id=device_id, ip=device_info["ip_address"])
         db.commit()
         
         return {
@@ -580,6 +586,7 @@ def block_device(
             }
         )
 
+        anotar(db, "dispositivo_marcado", f"Se marcó como bloqueado «{device.hostname}» (sin efecto en la red)", device_id=device.id)
         db.commit()
         db.refresh(device)
 
@@ -639,6 +646,7 @@ def unblock_device(
         if device.device_metadata:
             device.device_metadata['unblocked_at'] = datetime.utcnow().isoformat()
 
+        anotar(db, "dispositivo_marcado", f"Se quitó la marca de bloqueado a «{device.hostname}»", device_id=device.id)
         db.commit()
         db.refresh(device)
 

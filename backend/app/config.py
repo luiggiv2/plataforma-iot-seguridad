@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     session_days: int = 30  # sesión con «mantener la sesión abierta»
     # Nombres con los que se puede abrir la plataforma (cabecera Host)
     allowed_hosts: str = "localhost,127.0.0.1"
+    # Peticiones por minuto a la API, por equipo (0 = sin límite)
+    rate_limit_per_minute: int = 600
     allowed_origins: str = "http://localhost:3000,http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080"
     
     @property

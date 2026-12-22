@@ -91,7 +91,7 @@ def cuenta_por_contrasena(db: Session, contrasena: str) -> Optional[Account]:
 # ── Freno a los intentos fallidos (por dirección, en memoria) ────────────────
 
 class Freno:
-    LIBRES, BASE, MAXIMO, OLVIDO = 5, 30, 900, 3600
+    LIBRES, BASE, MAXIMO, OLVIDO = 3, 30, 900, 3600
 
     def __init__(self):
         self._fallos: dict[str, tuple[int, float]] = {}
@@ -106,11 +106,14 @@ class Freno:
         pausa = min(self.BASE * 2 ** min(n - self.LIBRES, 10), self.MAXIMO)
         return max(0, int(ultimo + pausa - time.monotonic() + 0.999))
 
-    def fallo(self, origen: str) -> None:
+    def fallo(self, origen: str) -> int:
+        """Cuenta un intento y devuelve cuántos lleva seguidos."""
         ahora = time.monotonic()
         with self._cerrojo:
             self._fallos = {k: v for k, v in self._fallos.items() if ahora - v[1] < self.OLVIDO}
-            self._fallos[origen] = (self._fallos.get(origen, (0, 0))[0] + 1, ahora)
+            n = self._fallos.get(origen, (0, 0))[0] + 1
+            self._fallos[origen] = (n, ahora)
+        return n
 
     def acierto(self, origen: str) -> None:
         with self._cerrojo:

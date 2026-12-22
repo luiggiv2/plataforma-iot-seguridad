@@ -149,7 +149,6 @@ def main(argv=None, scheduler_enabled_resolver=_scheduler_is_enabled):
     print("=" * 70)
     print(f"🏠 Panel: http://{args.host}:{args.port}")
     print(f"📚 Documentación: http://{args.host}:{args.port}/docs")
-    print(f"📖 ReDoc: http://{args.host}:{args.port}/redoc")
     print(f"🔄 Auto-reload: {'Activado' if args.reload else 'Desactivado'}")
     print(f"👷 Workers solicitados: {args.workers} | efectivos: {workers}")
     print(f"⏱️  Scheduler: {'habilitado' if scheduler_enabled else 'deshabilitado'}")

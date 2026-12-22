@@ -30,6 +30,7 @@ from app.config import settings
 from app.services.feature_contract import FeatureContractError
 from app.services.feature_contract_v4 import SCHEMA_V4, apply_contract_v4
 from app.database import get_db
+from app.services.historial import anotar
 from app.services.alert_service import AlertService
 from app.utils.error_handling import internal_error, log_internal_error, new_error_id
 from app.ml.artifact_integrity import ArtifactIntegrityError
@@ -1637,6 +1638,7 @@ def update_review(
     review.notes = update.notes
     review.reviewed_by = update.reviewed_by
     review.reviewed_at = datetime.utcnow()
+    anotar(db, "revision", f"Se revisó una detección ({update.analyst_verdict})", review_id=review_id)
     db.commit()
 
     return {"status": "updated", "review": review.to_dict()}

@@ -16,6 +16,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
 
 from app.database import get_db
+from app.services.historial import anotar
 from app.services.alert_service import AlertService
 from app.models.alert import AlertSeverity, AlertType
 from app.utils.error_handling import internal_error, safe_error_payload
@@ -53,6 +54,7 @@ def create_alert(
             severity=payload.severity,
             metadata=payload.metadata,
         )
+        anotar(db, "alerta_creada", f"Se creó a mano la alerta «{alert.title}»", alert_id=alert.id)
         return {
             "message": "Alerta creada exitosamente",
             "alert": format_alert_detail(alert),
@@ -255,6 +257,7 @@ def acknowledge_alert(
                 alert.alert_metadata = {}
             alert.alert_metadata['acknowledgement_notes'] = notes
 
+        anotar(db, "alerta_reconocida", f"Se marcó como vista la alerta «{alert.title}»", alert_id=alert.id)
         db.commit()
         db.refresh(alert)
 
@@ -302,6 +305,7 @@ def resolve_alert(
             alert.alert_metadata = {}
         alert.alert_metadata['resolution_notes'] = resolution_notes
         
+        anotar(db, "alerta_resuelta", f"Se resolvió la alerta «{alert.title}»", alert_id=alert.id)
         db.commit()
         db.refresh(alert)
         
@@ -355,6 +359,8 @@ def bulk_acknowledge_alerts(
 
             acknowledged_count += 1
         
+        if acknowledged_count:
+            anotar(db, "alerta_reconocida", f"Se marcaron como vistas {acknowledged_count} alertas", alert_ids=alert_ids[:100])
         db.commit()
         
         return {

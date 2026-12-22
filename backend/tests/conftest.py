@@ -23,7 +23,10 @@ from sqlalchemy.orm import sessionmaker, Session
 # Las pruebas de tests/test_unit_logger.py habilitan el archivo de forma
 # explicita y escriben unicamente dentro de tmp_path.
 os.environ["LOG_FILE_ENABLED"] = "false"
+# Nunca la base del .env: una prueba que olvide sustituirla no toca datos reales.
+os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["SECRET_KEY"] = "clave-solo-para-las-pruebas-" + "x" * 32
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"   # las pruebas del límite crean el suyo
 os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
 
 # Ensure backend root is on sys.path

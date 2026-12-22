@@ -15,6 +15,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 from app.database import get_db
+from app.services.historial import anotar
 from app.services.notification_service import NotificationService
 from app.models.notification import NotificationType, NotificationPriority
 from app.utils.error_handling import internal_error, safe_error_payload
@@ -400,6 +401,7 @@ def delete_notification(
             raise HTTPException(status_code=404, detail=f"Notificación {notification_id} no encontrada")
         
         db.delete(notification)
+        anotar(db, "notificacion_eliminada", "Se eliminó una notificación", notification_id=notification_id)
         db.commit()
         
         return {

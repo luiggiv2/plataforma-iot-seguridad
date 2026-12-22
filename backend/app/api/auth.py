@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.account import HOGAR, SOLO_VER, Account
 from app.services import auth_service as auth
+from app.services.historial import anotar, quien_es
 from app.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -48,9 +49,21 @@ def _poner_cookie(request: Request, response: Response, c: Account, recordar: bo
                         httponly=True, samesite="strict", secure=request.url.scheme == "https")
 
 
+NOMBRES = {HOGAR: "hogar", SOLO_VER: "solo ver"}
+
+
+def _origen(request: Request) -> str:
+    if _desde_este_equipo(request):
+        return "este equipo"
+    return request.client.host if request.client else "?"
+
+
 def _sesion(request: Request, db: Session):
     token = request.cookies.get(COOKIE)
-    return auth.leer_sesion(db, token) if token else None
+    sesion = auth.leer_sesion(db, token) if token else None
+    if sesion:
+        quien_es(db, NOMBRES[sesion[0].kind], _origen(request))
+    return sesion
 
 
 def exigir_acceso(request: Request, response: Response, db: Session = Depends(get_db)) -> None:
@@ -61,6 +74,7 @@ def exigir_acceso(request: Request, response: Response, db: Session = Depends(ge
             raise HTTPException(401, "Clave no válida")
         if (request.method, request.url.path) not in RUTAS_SENSOR:
             raise HTTPException(403, "Esta clave solo sirve para enviar tráfico")
+        quien_es(db, "captura", _origen(request))
         return
     sesion = _sesion(request, db)
     if sesion is None:
@@ -91,17 +105,21 @@ def _desde_este_equipo(request: Request) -> bool:
         return False
 
 
-def _verificar(request: Request, comprobar):
+def _verificar(request: Request, db: Session, comprobar):
     """Ejecuta `comprobar()` con freno a los intentos fallidos."""
     origen = request.client.host if request.client else "?"
     espera = auth.freno.espera(origen)
     if espera:
         raise HTTPException(429, f"Demasiados intentos. Espera {espera} segundos.",
                             headers={"Retry-After": str(espera)})
-    auth.freno.fallo(origen)   # se cuenta antes: tampoco valen muchos intentos a la vez
+    fallos = auth.freno.fallo(origen)   # se cuenta antes: tampoco valen muchos intentos a la vez
     ok = comprobar()
     if not ok:
         logger.warning("Contraseña incorrecta desde %s", origen)
+        if fallos >= auth.Freno.LIBRES:
+            quien_es(db, "desconocida", _origen(request))
+            anotar(db, "entrada_frenada", f"{fallos} intentos fallidos de entrar: se pausó la entrada")
+            db.commit()   # el error de abajo desharía la anotación
         raise HTTPException(403, "Contraseña incorrecta")
     auth.freno.acierto(origen)
     return ok
@@ -148,6 +166,8 @@ def primera_contrasena(datos: Nueva, request: Request, response: Response,
         db.rollback()
         raise HTTPException(409, "La contraseña ya está creada")
     logger.info("Cuenta del hogar creada")
+    quien_es(db, "hogar", _origen(request))
+    anotar(db, "cuenta", "Se creó la contraseña del hogar")
     _poner_cookie(request, response, c, True)
     return {"authenticated": True, "read_only": False}
 
@@ -155,8 +175,10 @@ def primera_contrasena(datos: Nueva, request: Request, response: Response,
 @router.post("/login")
 def entrar(datos: Entrada, request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
     _mismo_origen(request)
-    c = _verificar(request, lambda: auth.cuenta_por_contrasena(db, datos.password))
+    c = _verificar(request, db, lambda: auth.cuenta_por_contrasena(db, datos.password))
     c.last_login_at = datetime.utcnow()
+    quien_es(db, NOMBRES[c.kind], _origen(request))
+    anotar(db, "entrada", "Se inició sesión")
     _poner_cookie(request, response, c, datos.remember)
     return {"authenticated": True, "read_only": c.kind == SOLO_VER}
 
@@ -175,6 +197,7 @@ def salir_de_todos(request: Request, response: Response, c: Account = Depends(ex
         otra = auth.cuenta(db, kind)
         if otra:
             otra.session_version += 1
+    anotar(db, "cuenta", "Se cerró la sesión en los demás equipos")
     db.flush()
     _poner_cookie(request, response, c, True)
     return {"message": "Sesiones cerradas en los demás equipos"}
@@ -183,9 +206,10 @@ def salir_de_todos(request: Request, response: Response, c: Account = Depends(ex
 @router.post("/password")
 def cambiar(datos: Cambio, request: Request, response: Response, c: Account = Depends(exigir_hogar),
             db: Session = Depends(get_db)) -> dict:
-    _verificar(request, lambda: auth.verificar_contrasena(datos.current, c.password_hash))
+    _verificar(request, db, lambda: auth.verificar_contrasena(datos.current, c.password_hash))
     _distinta_de(db, SOLO_VER, datos.password)
     c = auth.guardar_contrasena(db, HOGAR, datos.password)
+    anotar(db, "cuenta", "Se cambió la contraseña del hogar")
     _poner_cookie(request, response, c, True)
     return {"message": "Contraseña cambiada"}
 
@@ -194,6 +218,7 @@ def cambiar(datos: Cambio, request: Request, response: Response, c: Account = De
 def activar_solo_ver(datos: Nueva, c: Account = Depends(exigir_hogar), db: Session = Depends(get_db)) -> dict:
     _distinta_de(db, HOGAR, datos.password)
     auth.guardar_contrasena(db, SOLO_VER, datos.password)
+    anotar(db, "cuenta", "Se activó el acceso «solo ver» o se cambió su contraseña")
     return {"viewer_enabled": True}
 
 
@@ -202,6 +227,7 @@ def quitar_solo_ver(c: Account = Depends(exigir_hogar), db: Session = Depends(ge
     otra: Optional[Account] = auth.cuenta(db, SOLO_VER)
     if otra:
         db.delete(otra)
+        anotar(db, "cuenta", "Se quitó el acceso «solo ver»")
         db.commit()
     return {"viewer_enabled": False}
 

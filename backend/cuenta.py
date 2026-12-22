@@ -24,11 +24,14 @@ def main() -> int:
     from app.database import SessionLocal, migrar
     from app.models.account import HOGAR
     from app.services import auth_service as auth
+    from app.services.historial import anotar
 
     migrar()
     with SessionLocal() as db:
         if orden == "clave-captura":
             auth.escribir_privado(auth.ARCHIVO_CLAVE_SENSOR, auth.crear_clave_sensor(db))
+            anotar(db, "cuenta", "Se creó una clave de captura nueva")
+            db.commit()
             print(f"Clave guardada en {auth.ARCHIVO_CLAVE_SENSOR}\n"
                   "El programa de captura la lee sola si está en este equipo. La anterior ya no vale.")
             return 0
@@ -40,6 +43,8 @@ def main() -> int:
             print("No coinciden.", file=sys.stderr)
             return 1
         auth.guardar_contrasena(db, HOGAR, nueva)
+        anotar(db, "cuenta", "Se restableció la contraseña del hogar")
+        db.commit()
         print("Contraseña cambiada. Se cerraron las sesiones de la cuenta del hogar.")
     return 0
 

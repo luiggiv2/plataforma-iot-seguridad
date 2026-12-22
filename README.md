@@ -90,6 +90,8 @@ Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de carga
 | «Solo ver» (opcional, se activa en «Cuenta») | Consultar, sin cambiar nada |
 | Programa de captura | Enviar tráfico con su clave, y nada más |
 
+En «Cuenta» también está el historial: qué se ha cambiado, quién ha entrado y desde qué equipo.
+
 Si se olvida la contraseña: `python cuenta.py restablecer`, en `backend/`.
 
 ## Enviar tráfico
@@ -215,10 +217,10 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 471 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 488 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
-| Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores |
+| Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |
 | Emisor en vivo con la API detenida a mitad del envío | 240 de 240 flujos registrados, sin duplicados |
 
 No se repitieron las reproducciones de GothAM ni las medidas de latencia.
@@ -234,7 +236,7 @@ IOT_TEST_BASE_URL=http://127.0.0.1:8000 IOT_TEST_PASSWORD='contraseña del panel
 ## Limitaciones conocidas
 
 - El detector se evaluó en el test de los conjuntos públicos: FPR 1,95 % y FNR 2,9 %. En redes no vistas generaliza mal: FPR de 0,99 en Edge-IIoTset y de 0,56 en CIC-ToN-IoT.
-- **Uso local.** Se entra con contraseña, pero no usa TLS ni limita las peticiones (salvo los intentos de entrar). Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que falta antes de abrirlo a la red.
+- **Uso local.** Se entra con contraseña, pero no usa TLS. Por eso el backend escucha solo en `127.0.0.1`. `backend/SEGURIDAD.md` documenta las amenazas (A1–A12) y lo que falta antes de abrirlo a la red.
 - **No se ejecutan acciones sobre la red.** La plataforma solo recomienda, con la regla del umbral. Las rutas `/api/devices/{id}/block|unblock`, que solo marcaban el inventario, responden 403 (`DEVICE_BLOCK_ENDPOINTS_ENABLED=false`). El bloqueo con aprobación humana queda como trabajo futuro.
 - **Vulnerabilidades.** La correlación con CVE indica si la aplicabilidad está comprobada (fabricante, modelo y versión de software dentro del rango afectado) o es solo una posible coincidencia. En el segundo caso el panel dice "Posible vulnerabilidad" y "Dispositivos posiblemente afectados". No se comprueba el hardware. El puntaje CVSS se presenta como gravedad general de la falla, no como riesgo en el hogar.
 

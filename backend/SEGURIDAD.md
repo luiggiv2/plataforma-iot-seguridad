@@ -16,17 +16,18 @@ La plataforma es un **prototipo de uso local**. Funciona en un solo computador d
 Lo que **no** tiene hoy:
 
 - **TLS.** Todo viaja por HTTP en claro, aunque sea dentro del mismo computador.
-- **Límite general de peticiones y de tamaño del cuerpo.** Sí hay freno a los intentos de entrar y un máximo de 10.000 flujos por lote.
-- **Historial de quién cambió qué.**
-- **Cabecera Content-Security-Policy en el panel.**
+- **Plazo de borrado** de los datos del hogar y del historial.
 
 Lo que sí tiene:
 
 - **Contraseña en todas las rutas de datos.** Una prueba recorre todas las rutas y falla si alguna responde sin haber entrado. Solo son públicas el estado del servicio (`/health`, `/api/ready`), la entrada y los archivos del panel, que no contienen datos.
 - **Una cuenta del hogar y un acceso «solo ver» opcional.** La primera contraseña solo se puede elegir desde el equipo de la plataforma. Se guarda con scrypt.
 - **Sesión en un JWT dentro de una cookie** `HttpOnly` y `SameSite=Strict` (y `Secure` con HTTPS). Dura 30 días, o 60 minutos sin «mantener la sesión abierta», y se renueva con el uso. Cambiar la contraseña cierra las demás sesiones. «Salir» borra la cookie de ese navegador; para anular una sesión en otro equipo está «cerrar la sesión en los demás equipos».
-- **Freno a los intentos de entrar:** 5 fallos y después esperas de 30 s a 15 min, por dirección. Se guarda en memoria y se pone a cero al reiniciar.
+- **Freno a los intentos de entrar:** 3 fallos y después esperas de 30 s a 15 min, por dirección. Se guarda en memoria y se pone a cero al reiniciar.
 - **Protección frente a otras páginas web:** se comprueba el origen en cada cambio y solo se atienden los nombres de `ALLOWED_HOSTS`.
+- **Límites:** 600 peticiones por minuto y equipo (`RATE_LIMIT_PER_MINUTE`), con un cupo aparte para el programa de captura; 1 MB por petición y 32 MB por lote de tráfico, que es lo que cabe en 10.000 flujos con margen. El tamaño se comprueba antes de leer la petición, pero la contraseña o la clave, después: alguien sin acceso todavía puede enviar peticiones de hasta 32 MB, dentro de su cupo.
+- **Historial de cambios,** visible en «Cuenta»: entradas, intentos frenados, contraseñas, dispositivos, alertas y recomendaciones, con la cuenta y el equipo. Una prueba falla si se añade una ruta que cambia algo y no se anota. La plataforma no ofrece forma de editarlo, pero quien tenga acceso a la base de datos sí podría.
+- **Content-Security-Policy:** el navegador solo ejecuta los archivos de la plataforma. Las bibliotecas web están en `frontend/lib`, así que el panel no carga nada de internet.
 - **Clave propia del programa de captura,** que solo sirve para enviar tráfico y consultar los dispositivos. En la base se guarda su huella, no la clave.
 
 - **Escucha solo en 127.0.0.1 por defecto.**
@@ -42,16 +43,16 @@ Lo que sí tiene:
 | # | Activo o punto de entrada | Amenaza | Situación actual | Requisito antes de exponer |
 |---|---|---|---|---|
 | A1 | API REST, todas las rutas | Cualquiera con acceso de red lee el inventario, las alertas y las vulnerabilidades, registra o borra dispositivos y marca alertas como resueltas. | **Resuelto en la v2:** contraseña en todas las rutas de datos. | TLS (A3), para que la contraseña no viaje en claro. |
-| A2 | Acciones de cambio | Un usuario sin permiso resuelve alertas, cambia el inventario o activa acciones. | El acceso «solo ver» no puede cambiar nada. | Historial de cambios. |
+| A2 | Acciones de cambio | Un usuario sin permiso resuelve alertas, cambia el inventario o activa acciones. | **Resuelto en la v2:** el acceso «solo ver» no puede cambiar nada, y los cambios quedan en el historial. | — |
 | A3 | Transporte | Se espían o se manipulan tokens, alertas o datos del hogar en la red. | HTTP sin cifrar. | TLS 1.2 o superior detrás de un proxy inverso, con certificados válidos o de una CA local en la red del hogar, más HSTS y cookies `Secure`. |
 | A4 | `/api/traffic/analyze-batch` | Un emisor falso envía flujos fabricados, lo que genera alertas falsas, o satura un dispositivo para tapar un ataque real. | Se exige la clave de captura. | Validar que el emisor puede reportar ese `device_id` y límite de peticiones. |
-| A5 | Disponibilidad | Lotes enormes o muchas peticiones agotan la CPU o la base de datos. | Máximo de 10.000 flujos por lote. | Límite de tamaño del cuerpo y de peticiones por cliente, y tiempos máximos. |
+| A5 | Disponibilidad | Lotes enormes o muchas peticiones agotan la CPU o la base de datos. | **Resuelto en parte:** máximo de 10.000 flujos por lote, de tamaño y de peticiones por equipo. | Comprobar el acceso antes de leer lotes grandes. |
 | A6 | Artefactos del modelo (`joblib`) | Sustituir un artefacto ejecuta código al deserializarlo. | SHA-256 contra el manifiesto antes de cargar. No es una firma, y queda una ventana residual entre la verificación y la carga. | Firma de artefactos, permisos de solo lectura en el directorio de modelos y carga desde el mismo descriptor ya verificado. |
 | A7 | Secretos (`.env`) | Fuga de las credenciales de la base de datos, SMTP o Telegram, o de `SECRET_KEY`. | `.env` local, excluido del repositorio. | Gestor de secretos o permisos 600, y rotación tras cualquier fuga. |
 | A8 | Base de datos | Acceso directo a los datos del hogar. | Solo local. | Usuario con privilegios mínimos, puerto 5432 sin exponer y copias cifradas. |
 | A9 | Datos personales | IP, MAC y hábitos de conexión del hogar. | Se guardan sin plazo. | Política de retención y borrado, e informar a los habitantes. |
 | A10 | Fuente externa (NVD) | Respuestas manipuladas o caída del servicio. | Consulta por HTTPS. | Validar el esquema de la respuesta y tolerar la caída sin perder el inventario. |
-| A11 | Panel web | XSS con nombres o datos que vienen de la red. | Escapado con `sanitize`. | Cabecera Content-Security-Policy y revisión de todo `innerHTML`. |
+| A11 | Panel web | XSS con nombres o datos que vienen de la red. | Escapado con `sanitize` y Content-Security-Policy. | — |
 | A12 | Acciones sobre la red | Presentar un bloqueo como ejecutado, o bloquear sin control humano. | La plataforma solo recomienda y las rutas de bloqueo están desactivadas. | Cualquier bloqueo futuro con aprobación humana explícita, autenticación fuerte, registro y reversión. |
 
 ## 3. Decisiones de diseño
@@ -73,12 +74,12 @@ Lo que sí tiene:
 
 ## 4. Lista de comprobación antes de exponer la plataforma en red
 
-1. Hecho: contraseña en todas las rutas (A1) y acceso «solo ver» (A2). Falta el historial de cambios.
+1. Hecho: contraseña en todas las rutas (A1) y acceso «solo ver» (A2), con historial de cambios.
 2. TLS en un proxy inverso (A3). Backend y panel detrás del proxy, con `ALLOWED_ORIGINS` solo en https.
-3. Hecho: clave para el envío de tráfico (A4). Faltan los límites de tamaño y de peticiones (A5).
+3. Hecho: clave para el envío de tráfico (A4). Hecho: límites de tamaño y de peticiones (A5).
 4. Artefactos firmados y de solo lectura (A6).
 5. Secretos fuera del disco en claro, y base de datos con privilegios mínimos y sin exponer (A7, A8).
-6. Retención de datos y Content-Security-Policy (A9, A11).
+6. Retención de datos (A9). Hecho: Content-Security-Policy (A11).
 7. Pruebas de seguridad (escaneo de la API, revisión de dependencias) antes de abrir puertos.
 
 Lo que no está marcado como hecho sigue pendiente.

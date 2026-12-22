@@ -125,8 +125,8 @@ def test_cookie_segura_con_https(nuevo, hogar):
 
 def test_freno_a_los_intentos_fallidos(nuevo, hogar):
     c = nuevo()
-    codigos = [c.post("/api/auth/login", json={"password": "incorrecta"}).status_code for _ in range(6)]
-    assert codigos == [403] * 5 + [429]
+    codigos = [c.post("/api/auth/login", json={"password": "incorrecta"}).status_code for _ in range(4)]
+    assert codigos == [403] * 3 + [429]
     r = c.post("/api/auth/login", json={"password": CLAVE})
     assert r.status_code == 429 and int(r.headers["retry-after"]) > 0
     # Otro equipo de la casa no queda bloqueado

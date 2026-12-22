@@ -22,7 +22,8 @@ from pathlib import Path
 
 from app.config import settings
 from app.database import migrar
-from app.api import auth, dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
+from app.api import auth, history, dashboard, devices, alerts, vulnerabilities, recommendations, notifications, traffic, evaluation
+from app.utils.proteccion import Proteccion
 from app.utils.error_handling import log_internal_error, new_error_id, public_detail
 
 # Configurar logging
@@ -145,8 +146,8 @@ app = FastAPI(
     """,
     version="1.0.0",
     lifespan=lifespan,
-    docs_url="/docs" if settings.environment != "production" else None,
-    redoc_url="/redoc" if settings.environment != "production" else None,
+    docs_url=None,   # /docs se sirve con archivos propios (frontend/docs.html)
+    redoc_url=None,
 )
 
 # Configurar CORS - DEBE IR ANTES de incluir los routers
@@ -195,6 +196,11 @@ async def log_requests(request: Request, call_next):
     return response
 
 
+# El último en añadirse es el primero en actuar: límites antes que nada, y las
+# cabeceras de seguridad en todas las respuestas.
+app.add_middleware(Proteccion, por_minuto=settings.rate_limit_per_minute)
+
+
 # Manejador de errores global
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -214,6 +220,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 # Routers de la API. Todos exigen haber entrado, salvo auth (que es la entrada).
 PROTEGIDO = [Depends(auth.exigir_acceso)]
 app.include_router(auth.router)
+app.include_router(history.router)
 app.include_router(dashboard.router, dependencies=PROTEGIDO)
 app.include_router(devices.router, dependencies=PROTEGIDO)
 app.include_router(alerts.router, dependencies=PROTEGIDO)
@@ -227,12 +234,18 @@ app.include_router(evaluation.router, dependencies=PROTEGIDO)
 # Panel web: páginas, estilos y scripts. No contienen datos; los piden a la API.
 PANEL = Path(__file__).resolve().parents[2] / "frontend"
 app.mount("/css", StaticFiles(directory=PANEL / "css"), name="css")
+app.mount("/lib", StaticFiles(directory=PANEL / "lib"), name="lib")
 app.mount("/js", StaticFiles(directory=PANEL / "js"), name="js")
 
 
 @app.get("/", include_in_schema=False)
 def inicio():
     return RedirectResponse("/index.html")
+
+
+@app.get("/docs", include_in_schema=False)
+def docs():
+    return RedirectResponse("/docs.html")
 
 
 def _pagina(archivo: Path):
@@ -422,7 +435,7 @@ def api_info():
         },
         "documentation": {
             "swagger": "/docs",
-            "redoc": "/redoc"
+            "openapi": "/openapi.json"
         }
     }
 
