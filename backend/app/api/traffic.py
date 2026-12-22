@@ -669,6 +669,9 @@ from app.utils.logger import setup_logger
 review_logger = setup_logger("classification_review", log_dir="logs")
 
 
+# Índices de flujo que se guardan por grupo de la cola de revisión.
+REVIEW_SAMPLE_INDICES = 20
+
 # Prioridad del motivo primario cuando concurren varios. El desacuerdo entre
 # modelos manda: es la señal más accionable para el analista.
 _REVIEW_REASON_PRIORITY = (
@@ -679,8 +682,7 @@ _REVIEW_REASON_PRIORITY = (
 )
 
 
-def _flag_for_review(
-    db: Session,
+def _build_review(
     result: Dict[str, Any],
     device_id: Optional[int],
     traffic_analysis_id: Optional[int],
@@ -689,7 +691,9 @@ def _flag_for_review(
     """
     Evalua si un flujo debe ir a la cola de revision humana.
 
-    Crea COMO MAXIMO UNA fila por flujo. Si concurren varios motivos, todos se
+    No guarda nada: devuelve la fila propuesta (como maximo una por flujo); la
+    guardan _flag_for_review (un flujo) o _flag_batch_for_review (un lote,
+    agrupando los flujos parecidos). Si concurren varios motivos, todos se
     conservan en review_metadata["reasons"] y el campo `reason` guarda el
     primario segun _REVIEW_REASON_PRIORITY. Antes se creaba una fila por motivo,
     lo que multiplicaba la cola (Fase 3A: un benigno confiado generaba dos).
@@ -700,8 +704,8 @@ def _flag_for_review(
     3. HIGH_CONFIDENCE_MALICIOUS— deteccion muy firme (auditoria).
     4. BORDERLINE_BENIGN        — benigno con soporte flojo.
 
-    Retorna el ClassificationReview creado, o None si el flujo no requiere
-    revision.
+    Retorna un ClassificationReview sin guardar, o None si el flujo no
+    requiere revision.
     """
     from app.models.classification_review import ClassificationReview, ReviewReason
 
@@ -771,12 +775,13 @@ def _flag_for_review(
         "class_confidence": class_conf,
         "confidence_semantics_version": CONFIDENCE_SEMANTICS_VERSION,
         "flow_index": flow_index,
+        "flow_count": 1,
         "predictions": preds,
         "thresholds": thresholds,
     }
     meta.update(extra)
 
-    review = ClassificationReview(
+    return ClassificationReview(
         traffic_analysis_id=traffic_analysis_id,
         device_id=device_id,
         reason=ReviewReason(primary),
@@ -789,13 +794,31 @@ def _flag_for_review(
         attack_type=attack_type,
         review_metadata=meta,
     )
+
+def _store_review(db: Session, review: Any) -> None:
+    """Guarda una fila de la cola y la anota en el log."""
     db.add(review)
+    meta = review.review_metadata
     review_logger.info(
         "Flagged: primary=%s reasons=%s classification=%s attack=%s "
-        "class_conf=%.3f mal_prob=%.3f rf=%s lgb=%s flow=%d",
-        primary, "|".join(reasons), classification, attack_type,
-        class_conf, mal_prob, rf_label, lgb_label, flow_index,
+        "class_conf=%.3f mal_prob=%.3f rf=%s lgb=%s flow=%d flows=%d",
+        meta["primary_reason"], "|".join(meta["reasons"]), review.final_classification,
+        review.attack_type, review.overall_confidence, meta["malicious_probability"],
+        review.prediction_rf, review.prediction_lgb, meta["flow_index"], meta["flow_count"],
     )
+
+
+def _flag_for_review(
+    db: Session,
+    result: Dict[str, Any],
+    device_id: Optional[int],
+    traffic_analysis_id: Optional[int],
+    flow_index: int = 0,
+) -> Optional[Any]:
+    """Evalua UN flujo y, si procede, guarda su fila en la cola de revision."""
+    review = _build_review(result, device_id, traffic_analysis_id, flow_index)
+    if review is not None:
+        _store_review(db, review)
     return review
 
 
@@ -806,19 +829,40 @@ def _flag_batch_for_review(
     traffic_analysis_id: Optional[int],
 ) -> int:
     """
-    Evalua un batch de resultados y flaggea los que requieren revision.
+    Evalua un batch y crea UNA fila por grupo de flujos parecidos: mismos
+    motivos, misma clasificacion y mismo tipo de ataque. Un ataque de 10.000
+    flujos deja unas pocas filas y no miles.
 
-    Retorna el numero de FILAS creadas (como maximo una por flujo), no el
-    numero total de motivos detectados.
+    La fila describe el flujo con menos soporte del grupo (el mas dudoso);
+    review_metadata["flow_count"] dice cuantos flujos representa y
+    "flow_indices" guarda los primeros REVIEW_SAMPLE_INDICES.
+
+    Retorna el numero de FILAS creadas.
     """
-    review_count = 0
+    grupos: Dict[Any, Dict[str, Any]] = {}
     for idx, r in enumerate(results):
         try:
-            review = _flag_for_review(db, r, device_id, traffic_analysis_id, flow_index=idx)
-            if review is not None:
-                review_count += 1
+            review = _build_review(r, device_id, traffic_analysis_id, flow_index=idx)
+            if review is None:
+                continue
+            clave = (
+                tuple(review.review_metadata["reasons"]),
+                review.final_classification,
+                review.attack_type,
+            )
+            g = grupos.setdefault(clave, {"review": review, "n": 0, "indices": []})
+            g["n"] += 1
+            if len(g["indices"]) < REVIEW_SAMPLE_INDICES:
+                g["indices"].append(idx)
+            if review.overall_confidence < g["review"].overall_confidence:
+                g["review"] = review
         except Exception as e:
             logger.error("Error flagging flow for review: %s", e)
+
+    for g in grupos.values():
+        g["review"].review_metadata.update(flow_count=g["n"], flow_indices=g["indices"])
+        _store_review(db, g["review"])
+    review_count = len(grupos)
     if review_count > 0:
         try:
             db.flush()
