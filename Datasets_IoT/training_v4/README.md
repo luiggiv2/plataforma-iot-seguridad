@@ -94,6 +94,6 @@ El entrenamiento original tardó unos 15 minutos, con un pico de 2,8 GiB de memo
 
 ## Otros módulos
 
-- **Validación externa:** `label_edge_iiotset.py`, `label_gotham.py`, `externa.py` y `externa_toniot.py`. Las capturas propias (laboratorio simulado GothAM y dos hogares) no se publican. Tampoco el etiquetado de los hogares, porque contiene direcciones de equipos reales.
+- **Validación externa:** `label_edge_iiotset.py`, `label_gotham.py`, `externa.py` y `externa_toniot.py`. Las capturas propias (laboratorio simulado GothAM, basado en [Gotham Testbed](https://github.com/xsaga/gotham-iot-testbed), y dos hogares) no se publican. Tampoco el etiquetado de los hogares, porque contiene direcciones de equipos reales.
 - **Análisis:** `loco_iot23.py` (validación dejando una captura fuera), `probe.py` y `scale.py`.
 - **Configuraciones:** la final es `config_v4c.json`. Las demás son versiones anteriores y ablaciones.

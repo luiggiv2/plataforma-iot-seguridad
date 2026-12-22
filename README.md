@@ -8,7 +8,7 @@ Este repositorio incluye el código completo (plataforma, extractor y entrenamie
 
 > **Prototipo de uso local.** La API no tiene autenticación ni TLS. No debe exponerse en una red: ver [`backend/SEGURIDAD.md`](backend/SEGURIDAD.md).
 
-**Índice:** [Contenido](#contenido) · [Cómo funciona](#cómo-funciona) · [Instalación](#instalación) · [Ejecución](#ejecución) · [Enviar tráfico](#enviar-tráfico) · [Cómo reproducir el trabajo](#cómo-reproducir-el-trabajo) · [Limitaciones](#limitaciones-conocidas)
+**Índice:** [Contenido](#contenido) · [Cómo funciona](#cómo-funciona) · [Instalación](#instalación) · [Ejecución](#ejecución) · [Enviar tráfico](#enviar-tráfico) · [Cómo reproducir el trabajo](#cómo-reproducir-el-trabajo) · [Limitaciones](#limitaciones-conocidas) · [Gotham Testbed](#laboratorio-simulado-gotham-testbed)
 
 ## Contenido
 
@@ -213,12 +213,23 @@ IOT_TEST_BASE_URL=http://127.0.0.1:8000 pytest tests/test_integration.py
 - **No se ejecutan acciones sobre la red.** La plataforma solo recomienda, con la regla del umbral. Las rutas `/api/devices/{id}/block|unblock`, que solo marcaban el inventario, responden 403 (`DEVICE_BLOCK_ENDPOINTS_ENABLED=false`). El bloqueo con aprobación humana queda como trabajo futuro.
 - **Vulnerabilidades.** La correlación con CVE indica si la aplicabilidad está comprobada (fabricante, modelo y versión de software dentro del rango afectado) o es solo una posible coincidencia. En el segundo caso el panel dice "Posible vulnerabilidad" y "Dispositivos posiblemente afectados". No se comprueba el hardware. El puntaje CVSS se presenta como gravedad general de la falla, no como riesgo en el hogar.
 
+## Laboratorio simulado: Gotham Testbed
+
+Las capturas del laboratorio simulado, que aquí se llaman «GothAM», se generaron tomando como base **[Gotham Testbed](https://github.com/xsaga/gotham-iot-testbed)**, de Sáez-de-Cámara et al. (2024). Es un banco de pruebas que emula dispositivos IoT con Docker y GNS3 y trae sus propios escenarios de ataque.
+
+No se usó tal cual. En algunos casos se actualizaron o modificaron sus contenedores y scripts para que funcionaran en nuestro entorno. En otros se crearon scripts para ejecutar ataques nuevos o diferentes, como la inyección de comandos y la inyección de scripts. Por eso las capturas no equivalen a las que produce el proyecto original.
+
+- **Uso:** para evaluar la plataforma y los modelos de detección con tráfico que no habían visto; estos modelos no se entrenaron con esas capturas. También se usaron para comparar el recomendador por regla con el DQN, que no forma parte de la plataforma.
+- **Qué no se incluye:** ni el código de Gotham Testbed, ni los scripts de ataque adaptados o nuevos, ni las capturas. Solo hay una muestra de flujos, sin direcciones IP ni puertos, en el archivo de referencia de las pruebas. Para montar el laboratorio, partir del repositorio original.
+- **Qué es propio de este repositorio:** los dos scripts de `gotham_integration/`, que capturan tráfico y lo envían a la plataforma. No forman parte de Gotham Testbed.
+
 ## Licencia
 
-El código y los modelos se publican con la [licencia MIT](LICENSE). Los conjuntos de datos no se incluyen y conservan las condiciones de sus autores.
+El código y los modelos se publican con la [licencia MIT](LICENSE). Los conjuntos de datos no se incluyen y conservan las condiciones de sus autores. Lo mismo vale para Gotham Testbed, que es un proyecto independiente.
 
 ## Datos y referencias
 
 - Neto, E. C. P., Dadkhah, S., Ferreira, R., Zohourian, A., Lu, R., & Ghorbani, A. A. (2023). CICIoT2023: A Real-Time Dataset and Benchmark for Large-Scale Attacks in IoT Environment. *Sensors*, *23*(13), 5941. https://doi.org/10.3390/s23135941
 - Garcia, S., Parmisano, A., & Erquiaga, M. J. (2020). *IoT-23: A labeled dataset with malicious and benign IoT network traffic* [Dataset]. Zenodo. https://doi.org/10.5281/zenodo.4743746
 - Mohammadian, H., Lashkari, A. H., & Ghorbani, A. A. (2024). *Poisoning and Evasion: Deep Learning-Based NIDS under Adversarial Attacks* (CIC-UNSW-NB15). https://doi.org/10.1109/PST62714.2024.10788064
+- Sáez-de-Cámara, X., Flores, J. L., Arellano, C., Urbieta, A., & Zurutuza, U. (2024). Gotham Testbed: A Reproducible IoT Testbed for Security Experiments and Dataset Generation. *IEEE Transactions on Dependable and Secure Computing*, *21*(1), 186–203. https://doi.org/10.1109/TDSC.2023.3247166. Código: https://github.com/xsaga/gotham-iot-testbed
