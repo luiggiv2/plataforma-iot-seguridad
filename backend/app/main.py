@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 from contextlib import asynccontextmanager
 import logging
 from datetime import datetime
@@ -199,6 +200,16 @@ async def log_requests(request: Request, call_next):
 # El último en añadirse es el primero en actuar: límites antes que nada, y las
 # cabeceras de seguridad en todas las respuestas.
 app.add_middleware(Proteccion, por_minuto=settings.rate_limit_per_minute)
+
+
+# Base de datos caída mientras la plataforma está en marcha
+@app.exception_handler(OperationalError)
+async def base_no_disponible(request: Request, exc: OperationalError):
+    error_id = new_error_id()
+    log_internal_error(f"base de datos no disponible en {request.method} {request.url.path}", exc, error_id)
+    return JSONResponse(status_code=503, content={
+        "detail": "No se puede abrir la base de datos. Revisa la ventana donde se inició la plataforma.",
+    })
 
 
 # Manejador de errores global

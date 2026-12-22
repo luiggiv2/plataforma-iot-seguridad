@@ -36,6 +36,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 #: Código de salida cuando la configuración solicitada es incompatible.
 EXIT_CONFIG_INCOMPATIBLE = 2
+#: Código de salida cuando no se puede abrir la base de datos.
+EXIT_SIN_BASE = 3
 
 
 class SchedulerWorkerConflict(RuntimeError):
@@ -101,6 +103,23 @@ def validate_worker_configuration(
     return efectivos
 
 
+def problema_con_la_base() -> str | None:
+    """Explica por qué no se puede abrir la base de datos, o None si se puede."""
+    from sqlalchemy.exc import OperationalError
+    from app.database import engine
+
+    try:
+        with engine.connect():
+            return None
+    except OperationalError as exc:
+        url, detalle = engine.url, str(exc.orig).strip()
+    if "does not exist" in detalle and f'database "{url.database}"' in detalle:
+        solucion = f"Todavía no existe. Créala con:\n  createdb -O {url.username} {url.database}"
+    else:
+        solucion = "Comprueba que PostgreSQL esté en marcha y que DATABASE_URL, en backend/.env, sea correcta."
+    return f"No se puede abrir la base de datos «{url.database}».\n{solucion}\n\nDetalle: {detalle}"
+
+
 def main(argv=None, scheduler_enabled_resolver=_scheduler_is_enabled):
     parser = argparse.ArgumentParser(
         description='Servidor API - Plataforma de Detección IoT'
@@ -143,6 +162,11 @@ def main(argv=None, scheduler_enabled_resolver=_scheduler_is_enabled):
     except SchedulerWorkerConflict as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(EXIT_CONFIG_INCOMPATIBLE)
+
+    problema = problema_con_la_base()
+    if problema:
+        print(problema, file=sys.stderr)
+        sys.exit(EXIT_SIN_BASE)
 
     print("=" * 70)
     print("🚀 Plataforma de Detección de Tráfico Malicioso IoT")

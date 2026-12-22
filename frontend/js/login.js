@@ -9,7 +9,9 @@
         if (estado.authenticated) return void (window.location.href = 'index.html');
         primera = !estado.configured;
     } catch (e) {
-        return error('La plataforma no responde. Comprueba que esté en marcha y recarga la página.');
+        return error(e.status === 503 ? e.message
+            : e.status ? 'La plataforma tuvo un error interno. Revisa la ventana donde se inició.'
+            : 'La plataforma no responde. Comprueba que esté en marcha y recarga la página.');
     }
 
     if (primera) {
