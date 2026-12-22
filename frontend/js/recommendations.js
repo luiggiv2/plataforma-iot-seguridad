@@ -122,19 +122,19 @@ function renderPagination() {
     if (endPage - startPage < maxVisible - 1) startPage = Math.max(1, endPage - maxVisible + 1);
 
     if (startPage > 1) {
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(1); return false;">1</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="1">1</a></li>`;
         if (startPage > 2) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
     }
 
     for (let i = startPage; i <= endPage; i++) {
         pagesHtml += `<li class="page-item ${i === currentPage ? 'active' : ''}">
-            <a class="page-link" href="#" onclick="goToPage(${i}); return false;">${i}</a>
+            <a class="page-link" href="#" data-accion="goToPage" data-arg="${i}">${i}</a>
         </li>`;
     }
 
     if (endPage < totalPages) {
         if (endPage < totalPages - 1) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(${totalPages}); return false;">${totalPages}</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="${totalPages}">${totalPages}</a></li>`;
     }
 
     container.innerHTML = `
@@ -142,11 +142,11 @@ function renderPagination() {
         <nav>
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage - 1}); return false;">&laquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage - 1}">&laquo;</a>
                 </li>
                 ${pagesHtml}
                 <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage + 1}); return false;">&raquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage + 1}">&raquo;</a>
                 </li>
             </ul>
         </nav>
@@ -178,7 +178,7 @@ function createRecommendationCard(rec) {
     return `
         <div class="recommendation-card border-start border-${priorityClass} border-4 p-3 mb-2" 
              style="cursor: pointer;" 
-             onclick="showRecommendationDetail(${rec.id})">
+             data-accion="showRecommendationDetail" data-arg="${rec.id}">
             <div class="row align-items-center">
                 <div class="col-auto">
                     <i class="fas ${priorityIcon} fa-2x text-${priorityClass}"></i>
@@ -536,3 +536,5 @@ function showSuccess(message) {
     const _s = toast.querySelector('[data-msg]');
     if (_s) _s.textContent = String(message ?? '');
 }
+
+registrarAcciones({ applyFilters, changePageSize, clearFilters, goToPage, markCompleted, markInProgress, refreshRecommendations, showRecommendationDetail });

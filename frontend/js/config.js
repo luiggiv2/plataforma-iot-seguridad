@@ -195,6 +195,26 @@ function sanitize(str) {
     return String(str).replace(/[&<>"']/g, c => entidades[c]);
 }
 
+// Acciones de los botones. El HTML solo lleva el nombre (data-accion al pulsar,
+// data-cambio al elegir); cada página registra aquí sus funciones. Así el
+// navegador puede prohibir cualquier script escrito dentro del HTML.
+const ACCIONES = new Map();
+function registrarAcciones(funciones) {
+    for (const [nombre, f] of Object.entries(funciones)) ACCIONES.set(nombre, f);
+}
+function ejecutarAccion(evento, atributo) {
+    const el = evento.target.closest(`[data-${atributo}]`);
+    if (!el) return;
+    if (el.tagName === 'A' || evento.type === 'keydown') evento.preventDefault();
+    const arg = el.dataset.arg;
+    ACCIONES.get(el.dataset[atributo])?.(arg === undefined ? undefined : /^\d+$/.test(arg) ? Number(arg) : arg);
+}
+document.addEventListener('click', e => ejecutarAccion(e, 'accion'));
+document.addEventListener('change', e => ejecutarAccion(e, 'cambio'));
+document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-accion]')) ejecutarAccion(e, 'accion');
+});
+
 function enLogin() {
     return /\/login\.html$/.test(window.location.pathname || '');
 }

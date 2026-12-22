@@ -421,3 +421,5 @@ function renderModelInfo(elementId, info, metricsHtml) {
     metrics.innerHTML = metricsHtml;   // generado localmente, sin datos de usuario
     el.appendChild(metrics);
 }
+
+registrarAcciones({ loadSample, submitAnalysis, toggleArchitecture });

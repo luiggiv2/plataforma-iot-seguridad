@@ -168,19 +168,19 @@ function renderPagination() {
     if (endPage - startPage < maxVisible - 1) startPage = Math.max(1, endPage - maxVisible + 1);
 
     if (startPage > 1) {
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(1); return false;">1</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="1">1</a></li>`;
         if (startPage > 2) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
     }
 
     for (let i = startPage; i <= endPage; i++) {
         pagesHtml += `<li class="page-item ${i === currentPage ? 'active' : ''}">
-            <a class="page-link" href="#" onclick="goToPage(${i}); return false;">${i}</a>
+            <a class="page-link" href="#" data-accion="goToPage" data-arg="${i}">${i}</a>
         </li>`;
     }
 
     if (endPage < totalPages) {
         if (endPage < totalPages - 1) pagesHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
-        pagesHtml += `<li class="page-item"><a class="page-link" href="#" onclick="goToPage(${totalPages}); return false;">${totalPages}</a></li>`;
+        pagesHtml += `<li class="page-item"><a class="page-link" href="#" data-accion="goToPage" data-arg="${totalPages}">${totalPages}</a></li>`;
     }
 
     container.innerHTML = `
@@ -188,11 +188,11 @@ function renderPagination() {
         <nav>
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage - 1}); return false;">&laquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage - 1}">&laquo;</a>
                 </li>
                 ${pagesHtml}
                 <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
-                    <a class="page-link" href="#" onclick="goToPage(${currentPage + 1}); return false;">&raquo;</a>
+                    <a class="page-link" href="#" data-accion="goToPage" data-arg="${currentPage + 1}">&raquo;</a>
                 </li>
             </ul>
         </nav>
@@ -243,7 +243,7 @@ function displayNotifications(notifications) {
         const unreadClass = isUnread ? 'notification-unread' : '';
         
         return `
-            <div class="notification-item ${unreadClass}" onclick="showNotificationDetails(${notification.id})">
+            <div class="notification-item ${unreadClass}" data-accion="showNotificationDetails" data-arg="${notification.id}">
                 <div class="notification-header">
                     <div class="notification-type">
                         <i class="fas ${type.icon}"></i>
@@ -494,3 +494,5 @@ function showSuccess(message) {
 function showError(message) {
     showNotification(message, 'danger');
 }
+
+registrarAcciones({ applyFilters, changePageSize, clearFilters, goToPage, markAllAsRead, markAsReadFromModal, showNotificationDetails });

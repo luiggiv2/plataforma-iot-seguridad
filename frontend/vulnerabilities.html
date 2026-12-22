@@ -6,13 +6,14 @@
     <title>Vulnerabilidades - Plataforma de Detección IoT</title>
     
     <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="lib/bootstrap/bootstrap.min.css" rel="stylesheet">
     
     <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="lib/fontawesome/css/fontawesome.min.css">
+    <link rel="stylesheet" href="lib/fontawesome/css/solid.min.css">
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=20">
+    <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
     <!-- Navbar -->
@@ -75,7 +76,7 @@
                 <p class="text-muted">Gestión de vulnerabilidades conocidas en dispositivos IoT</p>
             </div>
             <div class="col-auto">
-                <button class="btn btn-primary" onclick="refreshVulnerabilities()">
+                <button class="btn btn-primary" data-accion="refreshVulnerabilities">
                     <i class="fas fa-sync-alt me-2"></i>Actualizar
                 </button>
             </div>
@@ -132,8 +133,7 @@
                 <div class="card border-0 shadow-sm h-100" id="affectedDevicesCard"
                      role="button" tabindex="0" style="cursor: pointer;"
                      title="Ver los dispositivos posiblemente afectados"
-                     onclick="showAffectedDevicesModal()"
-                     onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showAffectedDevicesModal(); }">
+                     data-accion="showAffectedDevicesModal">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center h-100">
                             <div>
@@ -208,7 +208,7 @@
                 <div class="row g-3">
                     <div class="col-md-3">
                         <label class="form-label">Severidad</label>
-                        <select class="form-select" id="severityFilter" onchange="applyFilters()">
+                        <select class="form-select" id="severityFilter" data-cambio="applyFilters">
                             <option value="">Críticas y Altas</option>
                             <option value="CRITICAL">Crítica</option>
                             <option value="HIGH">Alta</option>
@@ -216,7 +216,7 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Estado</label>
-                        <select class="form-select" id="statusFilter" onchange="applyFilters()">
+                        <select class="form-select" id="statusFilter" data-cambio="applyFilters">
                             <option value="">Todos</option>
                             <option value="OPEN">Abierta</option>
                             <option value="PATCHED">Parcheada</option>
@@ -225,7 +225,7 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Dispositivo</label>
-                        <select class="form-select" id="deviceFilter" onchange="applyFilters()">
+                        <select class="form-select" id="deviceFilter" data-cambio="applyFilters">
                             <option value="">Todos</option>
                         </select>
                     </div>
@@ -236,7 +236,7 @@
                 </div>
                 <div class="row mt-3">
                     <div class="col">
-                        <button class="btn btn-secondary btn-sm" onclick="clearFilters()">
+                        <button class="btn btn-secondary btn-sm" data-accion="clearFilters">
                             <i class="fas fa-times me-1"></i>Limpiar Filtros
                         </button>
                     </div>
@@ -250,7 +250,7 @@
                 <h6 class="mb-0"><i class="fas fa-table me-2"></i>Listado de vulnerabilidades</h6>
                 <div class="d-flex align-items-center gap-2">
                     <label for="pageSizeSelect" class="form-label mb-0 small text-muted">Mostrar</label>
-                    <select id="pageSizeSelect" class="form-select form-select-sm" style="width: auto;" onchange="changePageSize()">
+                    <select id="pageSizeSelect" class="form-select form-select-sm" style="width: auto;" data-cambio="changePageSize">
                         <option value="5">5</option>
                         <option value="10" selected>10</option>
                         <option value="15">15</option>
@@ -304,7 +304,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-                    <button type="button" class="btn btn-primary" id="viewAffectedDevicesBtn" onclick="viewAffectedDevices()">
+                    <button type="button" class="btn btn-primary" id="viewAffectedDevicesBtn" data-accion="viewAffectedDevices">
                         <i class="fas fa-microchip me-2"></i>Ver Dispositivos
                     </button>
                 </div>
@@ -333,15 +333,15 @@
     </div>
 
     <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="lib/chartjs/chart.umd.js"></script>
 
     <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="lib/bootstrap/bootstrap.bundle.min.js"></script>
     
     <!-- Config -->
-    <script src="js/config.js?v=9"></script>
+    <script src="js/config.js?v=10"></script>
     
     <!-- Custom JS -->
-    <script src="js/vulnerabilities.js?v=17"></script>
+    <script src="js/vulnerabilities.js?v=18"></script>
 </body>
 </html>

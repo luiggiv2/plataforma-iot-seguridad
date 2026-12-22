@@ -474,6 +474,8 @@ def test_C_get_predictor_registra_el_detalle(monkeypatch, caplog):
 def test_D_ningun_cve_interpolado_en_atributo_html():
     """Detecta específicamente la interpolación en atributo, no solo `onclick`."""
     src = (FRONTEND / "js" / "vulnerabilities.js").read_text(encoding="utf-8")
+    # data-arg solo lleva números de página calculados por el propio panel
+    src = re.sub(r'data-arg="\$\{(i|totalPages|currentPage [+-] 1)\}"', "", src)
     patron = re.compile(r'data-[a-z-]+\s*=\s*"\$\{')
     assert not patron.search(src), "identificador interpolado dentro de un atributo HTML"
     assert 'data-cve="${sanitize(' not in src

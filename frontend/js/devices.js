@@ -136,7 +136,7 @@ function createDeviceCard(device) {
     
     return `
         <div class="col-md-6 col-lg-4 mb-3">
-            <div class="card border-0 shadow-sm h-100" style="cursor: pointer;" onclick="showDeviceDetail(${device.id})">
+            <div class="card border-0 shadow-sm h-100" style="cursor: pointer;" data-accion="showDeviceDetail" data-arg="${device.id}">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-start mb-3">
                         <div>
@@ -519,3 +519,5 @@ function showError(message) {
     const _t = document.getElementById('devicesGrid').querySelector('[data-msg]');
     if (_t) _t.textContent = String(message ?? '');
 }
+
+registrarAcciones({ applyFilters, clearFilters, refreshDevices, showDeviceDetail, viewDeviceAlerts, viewDeviceVulnerabilities });
