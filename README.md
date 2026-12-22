@@ -121,6 +121,24 @@ En «Cuenta» también está el historial: qué se ha cambiado, quién ha entrad
 
 Si se olvida la contraseña: `python cuenta.py restablecer`, en `backend/`.
 
+### Alertas
+
+- **Una alerta por ataque.** Si el mismo aparato repite el mismo tipo de ataque, se suma a la alerta abierta, que indica cuántas veces ha pasado y cuándo fue la última. A la quinta pasa a crítica. Tras 24 horas sin repetirse, el siguiente abre una alerta nueva.
+- **«¿Qué fue?»** En cada detección se puede responder «Fue un ataque», «Falsa alarma» o «No lo sé», y cambiar de respuesta. Una falsa alarma se cierra y deja de contar en el riesgo. Durante 24 horas, el mismo aviso del mismo aparato se anota en ella sin volver a avisar; los demás tipos de ataque avisan igual (`FALSE_ALARM_QUIET_HOURS`, 0 para avisar siempre).
+- Las respuestas se guardan. Todavía no cambian el detector.
+
+Para probarlo sin aparatos, con el servidor en marcha: `python simular_ataque.py`, en `reconocimiento/`. No envía nada a la red.
+
+### Cuánto se guardan los datos
+
+| Datos | Plazo | Ajuste en `.env` |
+|---|---|---|
+| Tráfico analizado | 90 días | `RETENTION_TRAFFIC_DAYS` |
+| Alertas cerradas e historial | 1 año | `RETENTION_HISTORY_DAYS` |
+| Alertas abiertas y aparatos | Hasta que se cierran o se borran | — |
+
+El borrado es automático (a los 2 minutos de arrancar y cada 24 horas) y **no se puede deshacer**. Con 0 no se borra nada. También se aplica a los datos que ya hubiera al actualizar desde una versión anterior.
+
 ## Reconocer los aparatos
 
 Los aparatos se anuncian al conectarse (ARP, DHCP, mDNS y SSDP). `escuchar.py` lee esos mensajes, sin enviar nada a la red, y la plataforma propone qué es cada uno. En «Dispositivos» se confirma, se corrige o se marca como desconocido.
@@ -270,7 +288,7 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 560 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 573 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
 | Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |

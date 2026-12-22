@@ -69,7 +69,7 @@ def orden_urgencia(vuln) -> tuple:
 
 
 def _peso_ataque(alerta, ahora: datetime) -> float:
-    dias = (ahora - (alerta.created_at or ahora)).days
+    dias = (ahora - (alerta.last_seen or alerta.created_at or ahora)).days
     return ATAQUE.get(_minus(alerta.severity), 0.0) * (0.25 if dias > 30 else 0.5 if dias > 7 else 1.0)
 
 

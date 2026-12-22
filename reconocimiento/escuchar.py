@@ -46,11 +46,11 @@ def clave_captura() -> str:
 
 class Plataforma:
     def __init__(self, api: str, clave: str, sesion: requests.Session | None = None):
-        self.url = api.rstrip("/") + "/api/devices"
+        self.url = api.rstrip("/") + "/api"
         self.sesion = sesion or requests.Session()
         self.sesion.headers["X-API-Key"] = clave
 
-    def _pedir(self, metodo: str, ruta: str, **kw) -> dict | None:
+    def pedir(self, metodo: str, ruta: str, **kw) -> dict | None:
         """None = fallo pasajero. Si no tiene arreglo reintentando, termina y dice por qué."""
         try:
             r = self.sesion.request(metodo, self.url + ruta, timeout=(5, 30), **kw)
@@ -67,7 +67,7 @@ class Plataforma:
     def enviar(self, inv: Inventario, simulado: bool = False) -> bool:
         """Envía lo pendiente. False si la plataforma no responde: queda para después."""
         while lote := inv.tomar():
-            r = self._pedir("POST", "/discovered", json={"devices": lote, "simulado": simulado})
+            r = self.pedir("POST", "/devices/discovered", json={"devices": lote, "simulado": simulado})
             if r is None:
                 return False
             inv.entregados(lote, time.monotonic())
@@ -77,7 +77,7 @@ class Plataforma:
         return True
 
     def borrar_simulados(self) -> int | None:
-        r = self._pedir("DELETE", "/simulated")
+        r = self.pedir("DELETE", "/devices/simulated")
         return None if r is None else r["borrados"]
 
 

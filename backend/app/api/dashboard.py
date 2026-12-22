@@ -24,6 +24,7 @@ from app.services.nvd_service import NVDService
 from app.services.recommendation_service import RecommendationService
 from app.services.correlation_service import CorrelationService
 from app.models.alert import AlertSeverity, AlertType
+from app.services import incidentes
 from app.utils.error_handling import internal_error
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -207,7 +208,7 @@ def get_recent_alerts(
             alerts = [a for a in alerts if a.device_id == device_id]
         
         # Ordenar por fecha de creación (más recientes primero)
-        alerts.sort(key=lambda x: x.created_at, reverse=True)
+        alerts.sort(key=incidentes.ultima_vez, reverse=True)
         
         # Limitar resultados
         alerts = alerts[:limit]
@@ -227,7 +228,8 @@ def get_recent_alerts(
                 "acknowledged": alert.acknowledged,
                 "resolved": alert.resolved,
                 "created_at": alert.created_at.isoformat(),
-                "age_hours": (datetime.utcnow() - alert.created_at).total_seconds() / 3600
+                **incidentes.resumen(alert),
+                "age_hours": (datetime.utcnow() - incidentes.ultima_vez(alert)).total_seconds() / 3600
             })
         
         return result

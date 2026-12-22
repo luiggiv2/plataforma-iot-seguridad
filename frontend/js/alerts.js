@@ -42,7 +42,7 @@ async function loadAlerts() {
     try {
         showLoading();
         
-        const data = await apiRequest('/api/alerts/?days=30&limit=500');
+        const data = await apiRequest('/api/alerts/?days=365&limit=500');
         allAlerts = data.alerts || [];
 
         if (deviceFilterId) {
@@ -53,7 +53,7 @@ async function loadAlerts() {
         }
 
         updateStatistics();
-        renderAlerts();
+        applyFilters(false);
         
     } catch (error) {
         console.error('Error cargando alertas:', error);
@@ -62,7 +62,7 @@ async function loadAlerts() {
 }
 
 // Actualizar estadísticas — se leen del resumen del sistema (dashboard overview),
-// no de la lista cargada (que es solo de los últimos 30 días), para que coincidan
+// no de la lista cargada (que tiene un máximo de 500), para que coincidan
 // con la página principal. El endpoint de alertas está topado a 500 y filtra por días.
 async function updateStatistics() {
     try {
@@ -181,6 +181,43 @@ function changePageSize() {
     renderAlerts();
 }
 
+const esFalsa = alert => alert.status === 'false_positive';
+const haceDesde = fecha => formatAge(Math.max(0, (Date.now() - parseApiDate(fecha)) / 3600000));
+
+// Cuántas veces se repitió y si sigue
+function contarRepeticiones(alert) {
+    const n = Number(alert.occurrences) || 1;
+    if (n < 2) return '';
+    const despues = Number((alert.metadata || {}).tras_responder) || 0;
+    return `
+            <div class="mb-3">
+                <strong>Ha pasado ${n} veces.</strong> Empezó ${haceDesde(alert.created_at)} y la última fue ${haceDesde(alert.last_seen)}.
+                ${despues ? `<div class="small text-muted">${despues} de ellas después de marcarla como falsa alarma: se anotan aquí sin volver a avisar durante un día.</div>` : ''}
+            </div>`;
+}
+
+const RESPUESTAS = {
+    attack: ['Fue un ataque', 'danger', 'Queda abierta hasta que la marques como resuelta.'],
+    false_alarm: ['Falsa alarma', 'secondary', 'Era algo normal: se cierra y deja de contar en el riesgo.'],
+    unsure: ['No lo sé', 'outline-secondary', 'Queda abierta y sigue contando.'],
+};
+
+function preguntarQueFue(alert) {
+    if (!alert.can_judge) return '';
+    const dada = RESPUESTAS[alert.verdict];
+    return `
+            <div class="p-3 border rounded mb-3">
+                <div class="fw-semibold mb-1">¿Qué fue?</div>
+                ${dada ? `<div class="small mb-2">Tu respuesta: <strong>${dada[0]}</strong>. ${dada[2]}</div>` : ''}
+                <div class="cambia-datos">
+                    <div class="small text-muted mb-2">Piensa si alguien en casa estaba usando, instalando o actualizando el aparato a esa hora.
+                        Si tienes dudas, responde «No lo sé».</div>
+                    ${Object.entries(RESPUESTAS).filter(([k]) => k !== alert.verdict).map(([k, [texto, color]]) =>
+                        `<button type="button" class="btn btn-sm btn-${color} me-2 mb-1" data-accion="judgeAlert" data-arg="${k}">${texto}</button>`).join('')}
+                </div>
+            </div>`;
+}
+
 // Crear tarjeta de alerta
 function createAlertCard(alert) {
     const severityConfig = getSeverityConfig(alert.severity);
@@ -207,7 +244,9 @@ function createAlertCard(alert) {
                             <h6 class="mb-1">
                                 ${sanitize(alert.title)}
                                 ${!alert.acknowledged ? '<span class="badge bg-warning text-dark ms-2">Nueva</span>' : ''}
-                                ${alert.resolved ? '<span class="badge bg-success ms-2">Resuelta</span>' : ''}
+                                ${alert.ongoing ? '<span class="badge bg-danger ms-2">Reciente</span>' : ''}
+                                ${esFalsa(alert) ? '<span class="badge bg-secondary ms-2">Falsa alarma</span>'
+                                    : alert.resolved ? '<span class="badge bg-success ms-2">Resuelta</span>' : ''}
                             </h6>
                             <p class="text-muted small mb-1">${sanitize(friendlyPreview(alert))}</p>
                             <div class="small text-muted">
@@ -215,6 +254,7 @@ function createAlertCard(alert) {
                                 <span class="badge bg-secondary me-2">${typeLabel}</span>
                                 ${alert.device_hostname ? `<i class="fas fa-microchip me-1"></i>${sanitize(alert.device_hostname)}` : ''}
                                 <span class="ms-3"><i class="fas fa-clock me-1"></i>${ageText}</span>
+                                ${Number(alert.occurrences) > 1 ? `<span class="ms-3"><i class="fas fa-repeat me-1"></i>${Number(alert.occurrences)} veces, la última ${haceDesde(alert.last_seen)}</span>` : ''}
                             </div>
                         </div>
                         <div class="text-end">
@@ -274,8 +314,9 @@ async function showAlertDetail(alertId) {
                 </div>
                 <div class="col-md-6">
                     <strong>Estado:</strong>
-                    ${alert.resolved ? '<span class="badge bg-success">Resuelta</span>' : 
-                      alert.acknowledged ? '<span class="badge bg-info">Reconocida</span>' : 
+                    ${esFalsa(alert) ? '<span class="badge bg-secondary">Falsa alarma</span>' :
+                      alert.resolved ? '<span class="badge bg-success">Resuelta</span>' : 
+                      alert.acknowledged ? '<span class="badge bg-info">Vista</span>' : 
                       '<span class="badge bg-warning text-dark">Pendiente</span>'}
                 </div>
             </div>
@@ -290,6 +331,8 @@ async function showAlertDetail(alertId) {
             </div>
             ` : ''}
             
+            ${contarRepeticiones(alert)}
+
             <div class="mb-3">
                 <strong>Descripción:</strong>
                 ${friendly ? `
@@ -314,10 +357,12 @@ async function showAlertDetail(alertId) {
                 `}
             </div>
             
-            ${alert.acknowledged ? `
+            ${preguntarQueFue(alert)}
+
+            ${alert.acknowledged && !alert.resolved ? `
             <div class="alert alert-info">
                 <i class="fas fa-check-circle me-2"></i>
-                Reconocida el ${parseApiDate(alert.acknowledged_at).toLocaleString('es')}
+                Vista el ${parseApiDate(alert.acknowledged_at).toLocaleString('es')}
                 ${alert.acknowledged_by ? ` por ${sanitize(alert.acknowledged_by)}` : ''}
             </div>
             ` : ''}
@@ -325,7 +370,7 @@ async function showAlertDetail(alertId) {
             ${alert.resolved ? `
             <div class="alert alert-success">
                 <i class="fas fa-check-double me-2"></i>
-                Resuelta el ${parseApiDate(alert.resolved_at).toLocaleString('es')}
+                Cerrada el ${parseApiDate(alert.resolved_at).toLocaleString('es')}
                 ${alert.resolved_by ? ` por ${sanitize(alert.resolved_by)}` : ''}
             </div>
             ` : ''}
@@ -365,7 +410,7 @@ async function acknowledgeAlert() {
             body: JSON.stringify({ notes: 'Reconocida desde el panel web' })
         });
 
-        showSuccess('Alerta reconocida exitosamente');
+        showSuccess('Alerta marcada como vista');
 
         // Cerrar modal y recargar
         if (alertModal) alertModal.hide();
@@ -373,7 +418,7 @@ async function acknowledgeAlert() {
 
     } catch (error) {
         console.error('Error reconociendo alerta:', error);
-        showError('Error al reconocer la alerta: ' + error.message);
+        showError('No se pudo marcar como vista: ' + error.message);
     }
 }
 
@@ -399,14 +444,30 @@ async function resolveAlert() {
     }
 }
 
+// Responder qué fue
+async function judgeAlert(respuesta) {
+    if (!currentAlertId) return;
+    try {
+        await apiRequest(`/api/alerts/${currentAlertId}/verdict`, {
+            method: 'POST',
+            body: JSON.stringify({ verdict: respuesta })
+        });
+        showSuccess('Respuesta guardada. ' + RESPUESTAS[respuesta][2]);
+        if (alertModal) alertModal.hide();
+        loadAlerts();
+    } catch (error) {
+        showError('No se pudo guardar la respuesta: ' + error.message);
+    }
+}
+
 // Aplicar filtros
-function applyFilters() {
+function applyFilters(desdeElPrincipio = true) {
     const severity = document.getElementById('severityFilter').value;
     const type = document.getElementById('typeFilter').value;
     const status = document.getElementById('statusFilter').value;
     const search = document.getElementById('searchInput').value.toLowerCase();
     
-    currentPage = 1;
+    if (desdeElPrincipio !== false) currentPage = 1;
     filteredAlerts = allAlerts.filter(alert => {
         // Filtro por dispositivo (deep-link ?device_id=)
         if (deviceFilterId && alert.device_id !== deviceFilterId) return false;
@@ -420,7 +481,8 @@ function applyFilters() {
         // Filtro de estado
         if (status === 'active' && (alert.acknowledged || alert.resolved)) return false;
         if (status === 'acknowledged' && (!alert.acknowledged || alert.resolved)) return false;
-        if (status === 'resolved' && !alert.resolved) return false;
+        if (status === 'resolved' && (!alert.resolved || esFalsa(alert))) return false;
+        if (status === 'false_alarm' && !esFalsa(alert)) return false;
         
         // Búsqueda de texto
         if (search) {
@@ -483,6 +545,13 @@ function refreshAlerts() {
 // Traduce el tipo de ataque (categoría técnica del modelo) a lenguaje sencillo.
 function explainAttackType(type) {
     const map = {
+        // Familias del modelo actual (v4-c)
+        'dos_ddos': 'El dispositivo está recibiendo o enviando muchísimas conexiones, como cuando se intenta saturar un aparato o un servicio de internet.',
+        'exploit_injection': 'Alguien intentó aprovechar una falla de seguridad del dispositivo para entrar en él.',
+        'bruteforce': 'Alguien estaría probando muchas contraseñas seguidas para entrar en el dispositivo.',
+        'spoofing_mitm': 'Un equipo de la red estaría haciéndose pasar por otro para ver o cambiar lo que envía el dispositivo.',
+        'ataque desconocido': 'El tráfico no se parece al uso normal, pero el sistema no sabe de qué tipo es. Puede ser un ataque o algo inofensivo, como una actualización.',
+        // Nombres de versiones anteriores
         'okiru': 'Alguien intentó tomar el control del dispositivo para sumarlo a una red de equipos infectados (una "botnet") y usarlo sin tu permiso.',
         'ddos_dos': 'El dispositivo mostró señales de estar siendo usado para saturar o atacar servicios en internet.',
         'c&c-heartbeat': 'El dispositivo estaría comunicándose en secreto con un servidor controlado por un atacante, algo típico de los programas maliciosos.',
@@ -665,4 +734,4 @@ function showSuccess(message) {
     if (_s) _s.textContent = String(message ?? '');
 }
 
-registrarAcciones({ acknowledgeAlert, applyFilters, changePageSize, clearFilters, goToPage, refreshAlerts, resolveAlert, showAlertDetail });
+registrarAcciones({ acknowledgeAlert, judgeAlert, applyFilters, changePageSize, clearFilters, goToPage, refreshAlerts, resolveAlert, showAlertDetail });

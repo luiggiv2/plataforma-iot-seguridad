@@ -22,7 +22,7 @@ def falla(gravedad="high", av="N", nota=COMPROBADA, epss=None, kev=None, status=
 
 def ataque(gravedad="high", dias=0, tipo=AlertType.MALICIOUS_TRAFFIC, status=AlertStatus.ACTIVE, **meta):
     return N(status=status, alert_type=tipo, severity=gravedad, alert_metadata=meta,
-             created_at=datetime.utcnow() - timedelta(days=dias))
+             last_seen=None, created_at=datetime.utcnow() - timedelta(days=dias))
 
 
 def aparato(fallas=(), alertas=(), estado=None, status=DeviceStatus.ACTIVE, model="M"):

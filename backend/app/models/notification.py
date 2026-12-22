@@ -67,7 +67,7 @@ class Notification(Base):
     recipient = Column(String(255), nullable=False)  # Email, teléfono, user_id, etc.
     
     # Relación con alerta (opcional)
-    alert_id = Column(Integer, ForeignKey('alerts.id'), nullable=True)
+    alert_id = Column(Integer, ForeignKey('alerts.id', ondelete='CASCADE'), nullable=True)
     alert = relationship("Alert", back_populates="notifications")
     
     # Estado

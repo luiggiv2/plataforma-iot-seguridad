@@ -26,6 +26,7 @@ from app.models.device import Device
 from app.models.vulnerability import Vulnerability
 from app.models.traffic_analysis import TrafficAnalysis
 from app.config import settings
+from app.services.incidentes import ultima_vez_sql
 from app.services.notification_service import NotificationService
 from app.utils.logger import setup_logger
 
@@ -141,18 +142,7 @@ class AlertService:
                 f"severidad={severity}, prioridad={priority}"
             )
 
-            # Enviar notificaciones (efecto secundario externo, fallo no afecta la BD).
-            # Con BackgroundTasks el envío corre DESPUÉS del commit del request:
-            # SMTP/Telegram (hasta ~20s) no agregan latencia al endpoint.
-            try:
-                if self.background_tasks is not None and settings.notification_send_on_alert:
-                    from app.services.notification_service import send_alert_notifications_task
-                    self.background_tasks.add_task(send_alert_notifications_task, alert.id)
-                else:
-                    # Inline: scripts/scheduler, o envío deshabilitado (no-op rápido)
-                    NotificationService(self.db).notify_alert(alert)
-            except Exception as e:
-                self.logger.error(f"Error enviando notificación para alerta {alert.id}: {e}")
+            self.notificar(alert)
 
             # Auto-generar recomendaciones (dentro de la misma transacción)
             if settings.auto_generate_recommendations:
@@ -176,6 +166,22 @@ class AlertService:
         except Exception as e:
             self.logger.error(f"Error creando alerta: {e}")
             raise
+
+    def notificar(self, alert: Alert) -> None:
+        """Envía los avisos (efecto externo: su fallo no afecta a la base).
+
+        Con BackgroundTasks el envío corre después del commit de la petición:
+        SMTP/Telegram (hasta ~20 s) no la retrasan.
+        """
+        try:
+            if self.background_tasks is not None and settings.notification_send_on_alert:
+                from app.services.notification_service import send_alert_notifications_task
+                self.background_tasks.add_task(send_alert_notifications_task, alert.id)
+            else:
+                # Inline: scripts/scheduler, o envío deshabilitado (no-op rápido)
+                NotificationService(self.db).notify_alert(alert)
+        except Exception as e:
+            self.logger.error(f"Error enviando notificación para alerta {alert.id}: {e}")
 
     @staticmethod
     def _resolve_alert_type(alert_type) -> AlertType:
@@ -376,8 +382,21 @@ class AlertService:
                     f"{alert.alert_type} en dispositivo {alert.device_id}"
                 )
                 
-                # Crear alerta de patrón de ataque (con flag para evitar recursión)
+                # Una sola por aparato y tipo: las siguientes solo ponen al día el número.
                 alert_type_val = alert.alert_type.value if hasattr(alert.alert_type, 'value') else str(alert.alert_type)
+                titulo = f"Ataque repetido: {similar_count} avisos en 24 horas"
+                previa = next((p for p in self.db.query(Alert).filter(
+                    Alert.device_id == alert.device_id,
+                    Alert.alert_type == AlertType.SUSPICIOUS_BEHAVIOR,
+                    Alert.status.in_([AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED]),
+                    ultima_vez_sql() >= datetime.utcnow() - timedelta(hours=24),
+                ) if (p.alert_metadata or {}).get('pattern_type') == alert_type_val), None)
+                if previa:
+                    previa.title, previa.last_seen = titulo, datetime.utcnow()
+                    previa.alert_metadata = {**previa.alert_metadata, 'alert_count': similar_count}
+                    return
+
+                # Crear alerta de patrón de ataque (con flag para evitar recursión)
                 nombre_tipo = {
                     "malicious_traffic": "tráfico sospechoso",
                     "vulnerability_found": "vulnerabilidad",
@@ -389,7 +408,7 @@ class AlertService:
                 self.create_alert(
                     device_id=alert.device_id,
                     alert_type='suspicious_behavior',
-                    title=f"Ataque repetido: {similar_count} avisos en 24 horas",
+                    title=titulo,
                     description=f"""
                     Se han detectado {similar_count} alertas de {nombre_tipo}
                     en las últimas 24 horas. Esto podría indicar un ataque coordinado.
@@ -440,7 +459,7 @@ class AlertService:
             severity: Filtrar por severidad
             status: Filtrar por estado
             alert_type: Filtrar por tipo
-            created_after: Filtrar por fecha de creación (>= valor)
+            created_after: Solo las que empezaron o se repitieron desde esa fecha
             limit: Número máximo de resultados
             offset: Offset para paginación
             order_by_priority: Ordenar por prioridad (descendente)
@@ -464,13 +483,13 @@ class AlertService:
             query = query.filter(Alert.alert_type == alert_type)
 
         if created_after:
-            query = query.filter(Alert.created_at >= created_after)
+            query = query.filter(ultima_vez_sql() >= created_after)
         
         # Ordenar
         if order_by_priority:
-            query = query.order_by(Alert.priority.desc(), Alert.created_at.desc())
+            query = query.order_by(Alert.priority.desc(), ultima_vez_sql().desc())
         else:
-            query = query.order_by(Alert.created_at.desc())
+            query = query.order_by(ultima_vez_sql().desc())
         
         # Paginación
         query = query.limit(limit).offset(offset)
@@ -497,7 +516,7 @@ class AlertService:
         if alert_type:
             query = query.filter(Alert.alert_type == alert_type)
         if created_after:
-            query = query.filter(Alert.created_at >= created_after)
+            query = query.filter(ultima_vez_sql() >= created_after)
         return query.scalar() or 0
 
     def get_active_alerts(

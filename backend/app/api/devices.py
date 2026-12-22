@@ -23,6 +23,7 @@ from app.services.riesgo import evaluar
 from app.services.correlation_service import CorrelationService
 from app.services.device_service import DeviceService
 from app.services.alert_service import AlertService
+from app.models.classification_review import ClassificationReview
 from app.models.device import Device
 from app.tasks.buscar_fallas import buscar_fallas
 from app.utils.error_handling import internal_error
@@ -257,8 +258,10 @@ def delete_simulated(db: Session = Depends(get_db)) -> Dict[str, Any]:
     """
     try:
         simulados = [d for d in db.query(Device) if reconocimiento.ficha(d).get("simulado")]
+        ids = [d.id for d in simulados]
+        db.query(ClassificationReview).filter(ClassificationReview.device_id.in_(ids)).delete(synchronize_session=False)
         for d in simulados:
-            db.delete(d)
+            db.delete(d)     # y con él su tráfico y sus alertas
         if simulados:
             anotar(db, "simulacion_borrada", f"Se borraron los aparatos de la simulación ({len(simulados)})")
         db.commit()

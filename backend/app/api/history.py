@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.auth import exigir_hogar
+from app.config import settings
 from app.database import get_db
 from app.models.security_event import SecurityEvent
 
@@ -24,3 +25,10 @@ def listar(db: Session = Depends(get_db), limit: int = Query(20, ge=1, le=100), 
             "timestamp": e.timestamp.isoformat(),
         } for e in filas],
     }
+
+
+@router.get("/retention")
+def plazos() -> dict:
+    """Días que se guardan los datos. 0 = no se borran."""
+    return {"traffic_days": settings.retention_traffic_days, "history_days": settings.retention_history_days,
+            "active": settings.scheduler_enabled}

@@ -74,7 +74,17 @@ async function cargarMovil() {
     $('movilHuella').textContent = c.fingerprint;
 }
 
+// Plazos de borrado
+async function cargarPlazos() {
+    const p = await apiRequest('/api/history/retention').catch(() => null);
+    if (!p) return;
+    const texto = dias => !p.active || !dias ? 'sin plazo' : dias === 365 ? '1 año' : dias === 1 ? '1 día' : `${dias} días`;
+    $('plazoTrafico').textContent = texto(p.traffic_days);
+    $('plazoHistorial').textContent = texto(p.history_days);
+    $('tarjetaPlazos').hidden = false;
+}
+
 apiRequest('/api/auth/status').then(estado => {
     mostrarSoloVer(estado.viewer_enabled);
-    if (estado.authenticated && !estado.read_only) { cargarHistorial(); cargarMovil(); }
+    if (estado.authenticated && !estado.read_only) { cargarHistorial(); cargarMovil(); cargarPlazos(); }
 }).catch(() => {});

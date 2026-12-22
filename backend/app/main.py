@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 from contextlib import asynccontextmanager
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from app.config import settings
@@ -85,6 +85,7 @@ async def lifespan(app: FastAPI):
             from apscheduler.schedulers.background import BackgroundScheduler
             from app.tasks.nvd_sync import scheduled_nvd_sync
             from app.tasks.notification_retry import scheduled_notification_retry
+            from app.tasks.retencion import scheduled_retention
 
             scheduler = BackgroundScheduler()
             scheduler.add_job(
@@ -101,6 +102,16 @@ async def lifespan(app: FastAPI):
                 minutes=settings.notification_retry_interval_minutes,
                 id="notification_retry",
                 name="Reintento de notificaciones pendientes",
+                replace_existing=True,
+            )
+            scheduler.add_job(
+                scheduled_retention,
+                "interval",
+                hours=24,
+                # También al poco de arrancar: el equipo de casa no está siempre encendido.
+                next_run_time=datetime.now() + timedelta(minutes=2),
+                id="retention",
+                name="Borrado de datos antiguos",
                 replace_existing=True,
             )
             scheduler.start()

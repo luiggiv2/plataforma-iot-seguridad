@@ -12,10 +12,12 @@ Endpoints para:
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Path, Body
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Literal, Optional
 from datetime import datetime, timedelta
 
 from app.database import get_db
+from app.services import incidentes
+from app.services.device_service import DeviceService
 from app.services.historial import anotar
 from app.services.alert_service import AlertService
 from app.models.alert import AlertSeverity, AlertType
@@ -304,7 +306,10 @@ def resolve_alert(
         if not alert.alert_metadata:
             alert.alert_metadata = {}
         alert.alert_metadata['resolution_notes'] = resolution_notes
-        
+        db.flush()
+        if alert.device_id:
+            DeviceService(db).update_device_risk_score(alert.device_id)
+
         anotar(db, "alerta_resuelta", f"Se resolvió la alerta «{alert.title}»", alert_id=alert.id)
         db.commit()
         db.refresh(alert)
@@ -319,6 +324,44 @@ def resolve_alert(
     except Exception as e:
         db.rollback()
         raise internal_error("Error resolviendo alerta", e)
+
+
+class Respuesta(BaseModel):
+    verdict: Literal["attack", "false_alarm", "unsure"] = Field(
+        ..., description="attack: fue un ataque; false_alarm: falsa alarma; unsure: no lo sé")
+
+
+@router.post("/{alert_id}/verdict")
+def judge_alert(
+    respuesta: Respuesta,
+    alert_id: int = Path(..., description="ID de la alerta"),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """
+    Guarda qué fue, según la casa. Una falsa alarma se cierra y deja de contar en el riesgo.
+    """
+    try:
+        alert = AlertService(db).get_alert_by_id(alert_id)
+        if not alert:
+            raise HTTPException(status_code=404, detail=f"Alerta {alert_id} no encontrada")
+        if not incidentes.se_puede_juzgar(alert):
+            raise HTTPException(status_code=400, detail="Esta alerta no es de una detección: se responde en «Dispositivos»")
+        incidentes.responder(alert, respuesta.verdict)
+        db.flush()
+        if alert.device_id:
+            DeviceService(db).update_device_risk_score(alert.device_id)
+        texto = {"attack": "fue un ataque", "false_alarm": "falsa alarma", "unsure": "no se sabe qué fue"}
+        anotar(db, "respuesta_alerta", f"Alerta «{alert.title}»: {texto[respuesta.verdict]}",
+               alert_id=alert.id, respuesta=respuesta.verdict)
+        db.commit()
+        db.refresh(alert)
+        return {"message": "Respuesta guardada", "alert": format_alert_summary(alert)}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error guardando la respuesta", e)
 
 
 @router.post("/bulk/acknowledge")
@@ -473,6 +516,7 @@ def format_alert_summary(alert) -> Dict[str, Any]:
             "acknowledged": alert.acknowledged,
             "resolved": alert.resolved,
             "created_at": alert.created_at.isoformat() if alert.created_at else None,
+            **incidentes.resumen(alert),
             "age_hours": (datetime.utcnow() - alert.created_at).total_seconds() / 3600 if alert.created_at else 0
         }
     except Exception as e:
@@ -533,6 +577,7 @@ def format_alert_detail(alert) -> Dict[str, Any]:
             "resolved_at": alert.resolved_at.isoformat() if alert.resolved_at else None,
             "created_at": alert.created_at.isoformat() if alert.created_at else None,
             "updated_at": alert.updated_at.isoformat() if alert.updated_at else None,
+            **incidentes.resumen(alert),
             "metadata": alert.alert_metadata if hasattr(alert, 'alert_metadata') else {},
             "recommendations_count": recommendations_count,
             "age_hours": (datetime.utcnow() - alert.created_at).total_seconds() / 3600 if alert.created_at else 0,

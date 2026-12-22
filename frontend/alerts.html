@@ -168,8 +168,9 @@
                                 <select class="form-select" id="statusFilter">
                                     <option value="">Todos</option>
                                     <option value="active">Activas</option>
-                                    <option value="acknowledged">Reconocidas</option>
+                                    <option value="acknowledged">Vistas</option>
                                     <option value="resolved">Resueltas</option>
+                                    <option value="false_alarm">Falsas alarmas</option>
                                 </select>
                             </div>
                             <div class="col-md-3">
@@ -248,10 +249,10 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
                     <button type="button" class="cambia-datos btn btn-warning" id="btnAcknowledge" data-accion="acknowledgeAlert">
-                        <i class="fas fa-check"></i> Reconocer
+                        <i class="fas fa-check"></i> Marcar como vista
                     </button>
                     <button type="button" class="cambia-datos btn btn-success" id="btnResolve" data-accion="resolveAlert">
-                        <i class="fas fa-check-double"></i> Resolver
+                        <i class="fas fa-check-double"></i> Ya está resuelta
                     </button>
                 </div>
             </div>
@@ -263,6 +264,6 @@
     
     <!-- Custom JS -->
     <script src="js/config.js?v=12"></script>
-    <script src="js/alerts.js?v=15"></script>
+    <script src="js/alerts.js?v=16"></script>
 </body>
 </html>

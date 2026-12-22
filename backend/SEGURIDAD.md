@@ -15,7 +15,6 @@ La plataforma es un **prototipo para usar dentro de casa**:
 
 Lo que **no** tiene hoy:
 
-- **Plazo de borrado** de los datos del hogar y del historial.
 
 - **Separación entre equipos con Docker en Mac o Windows.** Docker presenta a todos con la misma dirección, así que el freno a los intentos y los cupos son comunes: alguien en el wifi que falle la contraseña varias veces puede retrasar la entrada de los demás hasta 15 minutos. Tampoco se distingue el equipo en el historial.
 
@@ -28,6 +27,8 @@ Lo que sí tiene:
 - **Freno a los intentos de entrar:** 3 fallos y después esperas de 30 s a 15 min, por dirección. Se guarda en memoria y se pone a cero al reiniciar.
 - **Protección frente a otras páginas web:** se comprueba el origen en cada cambio y solo se atienden los nombres de `ALLOWED_HOSTS`, el nombre `.local` del equipo y direcciones IP.
 - **Límites:** 600 peticiones por minuto y equipo (`RATE_LIMIT_PER_MINUTE`), con un cupo aparte para el programa de captura; 1 MB por petición y 32 MB por lote de tráfico, que es lo que cabe en 10.000 flujos con margen. El tamaño se comprueba antes de leer la petición, pero la contraseña o la clave, después: alguien sin acceso todavía puede enviar peticiones de hasta 32 MB, dentro de su cupo.
+- **Borrado automático:** tráfico a los 90 días; alertas cerradas e historial al año (`app/tasks/retencion.py`). No alcanza a los archivos de `logs/` ni a las copias que haga cada uno.
+- **Falsas alarmas con límite:** marcar una silencia solo ese tipo de ataque, en ese aparato y durante 24 horas, y las repeticiones quedan anotadas. Es un riesgo aceptado: un ataque real del mismo tipo en ese plazo no avisaría.
 - **Historial de cambios,** visible en «Cuenta»: entradas, intentos frenados, contraseñas, dispositivos, alertas y recomendaciones, con la cuenta y el equipo. Una prueba falla si se añade una ruta que cambia algo y no se anota. La plataforma no ofrece forma de editarlo, pero quien tenga acceso a la base de datos sí podría.
 - **Content-Security-Policy:** el navegador solo ejecuta los archivos de la plataforma. Las bibliotecas web están en `frontend/lib`, así que el panel no carga nada de internet.
 - **Clave propia del programa de captura,** que solo sirve para enviar tráfico y aparatos detectados, consultar los dispositivos y borrar los simulados. En la base se guarda su huella, no la clave.
@@ -52,7 +53,7 @@ Lo que sí tiene:
 | A6 | Artefactos del modelo (`joblib`) | Sustituir un artefacto ejecuta código al deserializarlo. | SHA-256 contra el manifiesto antes de cargar. No es una firma, y queda una ventana residual entre la verificación y la carga. | Firma de artefactos, permisos de solo lectura en el directorio de modelos y carga desde el mismo descriptor ya verificado. |
 | A7 | Secretos (`.env`) | Fuga de las credenciales de la base de datos, SMTP o Telegram, o de `SECRET_KEY`. | `.env` local, excluido del repositorio. | Gestor de secretos o permisos 600, y rotación tras cualquier fuga. |
 | A8 | Base de datos | Acceso directo a los datos del hogar. | Solo local. | Usuario con privilegios mínimos, puerto 5432 sin exponer y copias cifradas. |
-| A9 | Datos personales | IP, MAC y hábitos de conexión del hogar. | Se guardan sin plazo. | Política de retención y borrado, e informar a los habitantes. |
+| A9 | Datos personales | IP, MAC y hábitos de conexión del hogar. | **Resuelto en la v2:** borrado automático por plazos. | Informar a los habitantes. |
 | A10 | Fuentes externas (NVD, CISA y FIRST) | Respuestas manipuladas o caída del servicio. | Consulta por HTTPS. Solo salen la marca, el modelo y los identificadores de las fallas; el catálogo de CISA se descarga entero. | Validar el esquema de la respuesta y tolerar la caída sin perder el inventario. |
 | A11 | Panel web | XSS con nombres o datos que vienen de la red. | Escapado con `sanitize` y Content-Security-Policy. | — |
 | A12 | Acciones sobre la red | Presentar un bloqueo como ejecutado, o bloquear sin control humano. | La plataforma solo recomienda y las rutas de bloqueo están desactivadas. | Cualquier bloqueo futuro con aprobación humana explícita, autenticación fuerte, registro y reversión. |
@@ -82,7 +83,7 @@ Lo que sí tiene:
 3. Hecho: clave para el envío de tráfico (A4). Hecho: límites de tamaño y de peticiones (A5).
 4. Artefactos firmados y de solo lectura (A6).
 5. Secretos fuera del disco en claro, y base de datos con privilegios mínimos y sin exponer (A7, A8).
-6. Retención de datos (A9). Hecho: Content-Security-Policy (A11).
+6. Hecho: retención de datos (A9). Hecho: Content-Security-Policy (A11).
 7. Pruebas de seguridad (escaneo de la API, revisión de dependencias) antes de abrir puertos.
 
 Lo que no está marcado como hecho sigue pendiente.

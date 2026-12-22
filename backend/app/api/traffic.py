@@ -31,6 +31,7 @@ from app.services.feature_contract import FeatureContractError
 from app.services.feature_contract_v4 import SCHEMA_V4, apply_contract_v4
 from app.database import get_db
 from app.services.historial import anotar
+from app.services import incidentes
 from app.services.alert_service import AlertService
 from app.utils.error_handling import internal_error, log_internal_error, new_error_id
 from app.ml.artifact_integrity import ArtifactIntegrityError
@@ -944,9 +945,9 @@ def analyze_single_flow(
                     rec_action = recommendation["action"] if recommendation else "N/A"
                     rec_reasoning = recommendation["reasoning"] if recommendation else ""
                     alert_service = AlertService(db, background_tasks)
-                    alert = alert_service.create_alert(
+                    alert, estado = incidentes.registrar(
+                        alert_service,
                         device_id=payload.device_id,
-                        alert_type="malicious_traffic",
                         title=f"Actividad sospechosa en una conexión ({attack_type})",
                         description=(
                             f"El sistema ML detecto trafico malicioso.\n"
@@ -976,7 +977,13 @@ def analyze_single_flow(
                         "alert_id": alert.id,
                         "severity": alert.severity.value if hasattr(alert.severity, "value") else str(alert.severity),
                         "priority": alert.priority,
+                        "repeated": estado == "repetida",
+                        "occurrences": alert.occurrences,
                     }
+                    if estado == "silenciada":
+                        alert_info = None
+                        alert_suppressed = (f"Anotada en la alerta {alert.id}, que en casa se marcó como falsa alarma "
+                                            f"hace menos de {settings.false_alarm_quiet_hours} h")
 
                     # Update device risk score after malicious detection
                     try:
@@ -1091,37 +1098,34 @@ def analyze_batch_flows(
 
             if should_alert:
                 try:
-                    rec_action = recommendation["action"] if recommendation else "N/A"
-                    rec_reasoning = recommendation["reasoning"] if recommendation else ""
                     alert_service = AlertService(db, background_tasks)
-                    alert = alert_service.create_alert(
+                    metadata = {
+                        "source": "ml_traffic_analysis_batch",
+                        "total_flows": len(results),
+                        "malicious_count": malicious_count,
+                        "anomaly_count": anomaly_count,
+                        "attack_types": attack_types,
+                        "primary_attack": primary_attack,
+                        "model_version": MODEL_VERSION,
+                        "recommendation": recommendation,
+                    }
+                    alert, estado = incidentes.registrar(
+                        alert_service,
                         device_id=payload.device_id,
-                        alert_type="malicious_traffic",
-                        title=(f"Actividad sospechosa: {malicious_count} de {len(results)} "
-                               f"{'conexión' if len(results) == 1 else 'conexiones'}"),
-                        description=(
-                            f"Analisis batch de {len(results)} flujos de red.\n"
-                            f"Maliciosos: {malicious_count}/{len(results)}\n"
-                            f"Anomalias: {anomaly_count}/{len(results)}\n"
-                            f"Tipos de ataque: {attack_types}\n"
-                            f"Accion sugerida (requiere aprobacion humana): {rec_action}\n"
-                            f"Razon: {rec_reasoning}"
-                        ),
-                        metadata={
-                            "source": "ml_traffic_analysis_batch",
-                            "total_flows": len(results),
-                            "malicious_count": malicious_count,
-                            "anomaly_count": anomaly_count,
-                            "attack_types": attack_types,
-                            "primary_attack": primary_attack,
-                            "model_version": MODEL_VERSION,
-                            "recommendation": recommendation,
-                        },
+                        title=incidentes.titulo(metadata),
+                        description=incidentes.descripcion(metadata),
+                        metadata=metadata,
                     )
                     alert_info = {
                         "alert_id": alert.id,
                         "severity": alert.severity.value if hasattr(alert.severity, "value") else str(alert.severity),
+                        "repeated": estado == "repetida",
+                        "occurrences": alert.occurrences,
                     }
+                    if estado == "silenciada":
+                        alert_info = None
+                        alert_suppressed = (f"Anotada en la alerta {alert.id}, que en casa se marcó como falsa alarma "
+                                            f"hace menos de {settings.false_alarm_quiet_hours} h")
 
                     # Update device risk score after malicious detection
                     try:

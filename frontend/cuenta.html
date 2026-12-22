@@ -127,6 +127,17 @@
                 <button class="btn btn-outline-secondary cambia-datos" id="btnSalirTodos">Cerrar la sesión en los demás equipos</button>
             </div>
         </div>
+        <div class="card mb-4 cambia-datos" id="tarjetaPlazos" hidden>
+            <div class="card-body">
+                <h2 class="h5">Cuánto se guardan los datos</h2>
+                <ul class="small mb-2">
+                    <li>Tráfico analizado: <strong id="plazoTrafico"></strong></li>
+                    <li>Alertas cerradas e historial: <strong id="plazoHistorial"></strong></li>
+                    <li>Alertas abiertas y aparatos: hasta que los cierres o los borres</li>
+                </ul>
+                <p class="text-muted small mb-0">Pasado ese tiempo se borran solos, y no se pueden recuperar.</p>
+            </div>
+        </div>
         <div class="card mb-4 cambia-datos">
             <div class="card-body">
                 <h2 class="h5">Historial</h2>
@@ -139,6 +150,6 @@
 
     <script src="lib/bootstrap/bootstrap.bundle.min.js"></script>
     <script src="js/config.js?v=12"></script>
-    <script src="js/cuenta.js?v=3"></script>
+    <script src="js/cuenta.js?v=4"></script>
 </body>
 </html>

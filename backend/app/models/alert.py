@@ -115,6 +115,13 @@ class Alert(Base):
     resolved = Column(Boolean, default=False, index=True)
     resolved_at = Column(DateTime)
     
+    # Incidente: veces que se ha repetido y última vez (vacío si no se repitió)
+    occurrences = Column(Integer, default=1, server_default="1", nullable=False)
+    last_seen = Column(DateTime)
+    # Respuesta de la casa: attack, false_alarm o unsure
+    verdict = Column(String(20))
+    verdict_at = Column(DateTime)
+
     # Metadata adicional (JSON)
     # MutableDict: guarda también los cambios hechos dentro del diccionario
     alert_metadata = Column(MutableDict.as_mutable(JSON))
