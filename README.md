@@ -16,6 +16,7 @@ Este repositorio incluye el código completo (plataforma, extractor y entrenamie
 |---|---|
 | `backend/` | API REST (FastAPI + SQLAlchemy): detección de dos niveles, alertas, notificaciones, recomendaciones, vulnerabilidades (NVD) e inventario de dispositivos. Incluye las pruebas automáticas y `SEGURIDAD.md`. |
 | `frontend/` | Panel web (HTML + JavaScript + Bootstrap). |
+| `huellas/` | SHA-256 de los modelos y de los datos de entrenamiento. |
 | `Datasets_IoT/extractor_v4/` | Extractor de flujos (contrato `cicflow_base_v3`), de PCAP o de captura en vivo. Es el mismo que generó los datos de entrenamiento. |
 | `Datasets_IoT/training_v4/` | Etiquetado, partición, muestreo y entrenamiento de los modelos. Tiene su propio [README](Datasets_IoT/training_v4/README.md). |
 | `Datasets_IoT/output_v4/runs/final_v4c_20261130/` | Los 10 artefactos que carga la plataforma (27 MB): modelos, calibradores, medianas de imputación, umbrales, clases, contrato y configuración operativa. |
@@ -101,7 +102,7 @@ python run_server.py --casa   # también desde el móvil, con HTTPS
 - Estado: `curl http://127.0.0.1:8000/api/ready`. Si todo está bien responde `"status": "ready"`, con la base de datos, los modelos y el recomendador disponibles.
 - Panel web: <http://127.0.0.1:8000>. Lo sirve el propio backend. La primera vez pide elegir la contraseña del hogar, desde otro equipo hace falta además el código que aparece en la ventana del servidor.
 
-Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de cargarlos. Si alguno no coincide con `backend/app/ml/artifacts_manifest.json` o con la configuración operativa, no carga ninguno.
+Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de cargarlos. Si alguno no coincide con `backend/app/ml/artifacts_manifest.json` o con la configuración operativa, no carga ninguno. Las huellas están en [`huellas/`](huellas/README.md).
 
 ### Desde el móvil
 
@@ -193,6 +194,12 @@ Hay tres niveles. Los dos primeros se hacen solo con este repositorio; el tercer
 
 ### Nivel 1. Comprobar los modelos y el código
 
+Comprobar que los modelos descargados son los originales, por su SHA-256:
+
+```bash
+shasum -a 256 -c huellas/modelos.sha256   # macOS; en Linux, sha256sum -c
+```
+
 Con el entorno de [Instalación](#instalación), sin PostgreSQL ni servidor (basta con que exista `.env`; sirven los valores del ejemplo):
 
 ```bash
@@ -222,7 +229,7 @@ La extracción debe hacerse con los parámetros por defecto. Los modelos se entr
 
 El código está en `Datasets_IoT/training_v4/`, y los comandos, paso a paso, en su [README](Datasets_IoT/training_v4/README.md). Aquí se resume el proceso.
 
-**1. Descargar los conjuntos públicos**, de sus páginas oficiales y respetando sus condiciones de uso.
+**1. Descargar los conjuntos públicos**, de sus páginas oficiales y respetando sus condiciones de uso. En [`huellas/`](huellas/README.md) está el SHA-256 de cada archivo de entrenamiento, para confirmar que son los mismos.
 
 | Conjunto | Uso | Formato de partida |
 |---|---|---|

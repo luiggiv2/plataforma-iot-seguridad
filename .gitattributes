@@ -6,3 +6,4 @@ backend/tests/fixtures/** -text
 *.sh text eol=lf
 
 frontend/lib/** linguist-vendored
+huellas/*.sha256 text eol=lf
