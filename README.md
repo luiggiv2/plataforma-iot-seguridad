@@ -20,6 +20,7 @@ Este repositorio incluye el código completo (plataforma, extractor y entrenamie
 | `Datasets_IoT/training_v4/` | Etiquetado, partición, muestreo y entrenamiento de los modelos. Tiene su propio [README](Datasets_IoT/training_v4/README.md). |
 | `Datasets_IoT/output_v4/runs/final_v4c_20261130/` | Los 10 artefactos que carga la plataforma (27 MB): modelos, calibradores, medianas de imputación, umbrales, clases, contrato y configuración operativa. |
 | `gotham_integration/` | `enviar_flujos_v4.py`, que envía flujos a la plataforma, y `gotham_capture.sh`, que captura con tcpdump. |
+| `reconocimiento/` | `escuchar.py`, que reconoce los aparatos por lo que anuncian en la red, y `simular.py`, que lo prueba sin aparatos. |
 | `base_de_datos/` | Esquema de PostgreSQL (11 tablas, sin datos). |
 
 No se incluyen secretos, capturas de red ni conjuntos de datos.
@@ -88,15 +89,39 @@ Al arrancar, el backend comprueba el SHA-256 de los 10 artefactos antes de carga
 |---|---|
 | Cuenta del hogar | Todo. No hay nombres de usuario: se entra con la contraseña |
 | «Solo ver» (opcional, se activa en «Cuenta») | Consultar, sin cambiar nada |
-| Programa de captura | Enviar tráfico con su clave, y nada más |
+| Programa de captura | Enviar tráfico y aparatos detectados con su clave, y nada más |
 
 En «Cuenta» también está el historial: qué se ha cambiado, quién ha entrado y desde qué equipo.
 
 Si se olvida la contraseña: `python cuenta.py restablecer`, en `backend/`.
 
+## Reconocer los aparatos
+
+Los aparatos se anuncian al conectarse (ARP, DHCP, mDNS y SSDP). `escuchar.py` lee esos mensajes, sin enviar nada a la red, y la plataforma propone qué es cada uno. En «Dispositivos» se confirma, se corrige o se marca como desconocido.
+
+```bash
+# una sola vez, en backend/
+python cuenta.py clave-captura
+
+# en reconocimiento/, con el entorno de backend activado
+sudo tcpdump -i en0 -U -w - 'arp or port 67 or port 68 or port 5353 or port 1900' | python escuchar.py
+python escuchar.py --pcap captura.pcapng      # o desde una captura guardada
+```
+
+Cuando se conocen la marca y el modelo, se buscan sus fallas publicadas en NVD, a donde solo se envían esos dos datos. Una falla es «comprobada» si el aparato anuncia una versión de software afectada; si no, es «posible», y todas las posibles van en una sola alerta.
+
+**Probarlo sin aparatos.** `simular.py` fabrica los mensajes de cuatro aparatos inventados y los pasa por el mismo lector. Quedan marcados como «Simulado»; las fallas que se les asocian son reales.
+
+```bash
+python simular.py            # aparecen uno a uno en «Dispositivos»
+python simular.py --borrar   # los quita
+```
+
+Límites: el fabricante sale de la lista pública de direcciones MAC del IEEE (`backend/app/data/`); el tipo y el modelo, solo si el aparato los anuncia y hay una regla para él. Los móviles cambian de dirección y pueden aparecer repetidos. Los aciertos con aparatos reales no se han medido todavía.
+
 ## Enviar tráfico
 
-1. Entrar en el panel y registrar el dispositivo con `POST /api/devices/` y su IP, desde <http://127.0.0.1:8000/docs>.
+1. Tener el dispositivo en el panel, con su IP: con el [reconocimiento automático](#reconocer-los-aparatos) o con «Añadir a mano», en «Dispositivos».
 2. Crear la clave del programa de captura, una sola vez: `python cuenta.py clave-captura`, en `backend/`. En el mismo equipo, el emisor la lee solo.
 3. Enviar flujos de una de estas formas:
 
@@ -217,10 +242,11 @@ La tabla anterior corresponde a la versión de la tesis. En la v2 se actualizaro
 
 | Prueba | Resultado |
 |---|---|
-| Backend sin servidor | 488 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
+| Backend sin servidor | 526 aprobadas, 3 omitidas; la equivalencia de los modelos se mantiene |
 | Integración con servidor real y PostgreSQL | 21 aprobadas, 1 omitida |
 | Extractor y entrenamiento | 37 aprobadas y 10 omitidas; 100 aprobadas |
 | Panel | 6 aprobadas; recorrido de todas las páginas en Chrome sin errores ni peticiones a internet |
+| Reconocimiento con `simular.py`, servidor real, NVD y Chrome | Los 4 aparatos identificados, con sus fallas asociadas en 35-70 s (según la respuesta de NVD) |
 | Emisor en vivo con la API detenida a mitad del envío | 240 de 240 flujos registrados, sin duplicados |
 
 No se repitieron las reproducciones de GothAM ni las medidas de latencia.

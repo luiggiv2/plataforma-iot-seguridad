@@ -248,6 +248,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         <li class="nav-item"><a class="nav-link" href="cuenta.html"><i class="fas fa-user-lock"></i> Cuenta</a></li>
         <li class="nav-item"><a class="nav-link" href="#" id="menuSalir"><i class="fas fa-sign-out-alt"></i> Salir</a></li>`);
     document.getElementById('menuSalir').addEventListener('click', e => { e.preventDefault(); salir(); });
+    // Aparatos nuevos por confirmar: se avisa en el menú de todas las páginas.
+    try {
+        const { devices } = await apiRequest('/api/devices?limit=500');
+        const n = devices.filter(d => d.recognition?.estado === 'por_confirmar').length;
+        const enlace = menu.querySelector('a[href="devices.html"]');
+        if (n && enlace) enlace.insertAdjacentHTML('beforeend', ` <span class="badge bg-primary" title="Aparatos por confirmar">${n}</span>`);
+    } catch (e) { /* es solo un aviso */ }
 });
 
 /**

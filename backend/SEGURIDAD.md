@@ -28,7 +28,7 @@ Lo que sí tiene:
 - **Límites:** 600 peticiones por minuto y equipo (`RATE_LIMIT_PER_MINUTE`), con un cupo aparte para el programa de captura; 1 MB por petición y 32 MB por lote de tráfico, que es lo que cabe en 10.000 flujos con margen. El tamaño se comprueba antes de leer la petición, pero la contraseña o la clave, después: alguien sin acceso todavía puede enviar peticiones de hasta 32 MB, dentro de su cupo.
 - **Historial de cambios,** visible en «Cuenta»: entradas, intentos frenados, contraseñas, dispositivos, alertas y recomendaciones, con la cuenta y el equipo. Una prueba falla si se añade una ruta que cambia algo y no se anota. La plataforma no ofrece forma de editarlo, pero quien tenga acceso a la base de datos sí podría.
 - **Content-Security-Policy:** el navegador solo ejecuta los archivos de la plataforma. Las bibliotecas web están en `frontend/lib`, así que el panel no carga nada de internet.
-- **Clave propia del programa de captura,** que solo sirve para enviar tráfico y consultar los dispositivos. En la base se guarda su huella, no la clave.
+- **Clave propia del programa de captura,** que solo sirve para enviar tráfico y aparatos detectados, consultar los dispositivos y borrar los simulados. En la base se guarda su huella, no la clave.
 
 - **Escucha solo en 127.0.0.1 por defecto.**
 - **CORS limitado a orígenes locales** (`ALLOWED_ORIGINS`).
@@ -54,6 +54,7 @@ Lo que sí tiene:
 | A10 | Fuente externa (NVD) | Respuestas manipuladas o caída del servicio. | Consulta por HTTPS. | Validar el esquema de la respuesta y tolerar la caída sin perder el inventario. |
 | A11 | Panel web | XSS con nombres o datos que vienen de la red. | Escapado con `sanitize` y Content-Security-Policy. | — |
 | A12 | Acciones sobre la red | Presentar un bloqueo como ejecutado, o bloquear sin control humano. | La plataforma solo recomienda y las rutas de bloqueo están desactivadas. | Cualquier bloqueo futuro con aprobación humana explícita, autenticación fuerte, registro y reversión. |
+| A13 | Reconocimiento de aparatos | Alguien en la red se anuncia con el nombre o la MAC de otro aparato, o anuncia muchos falsos. | Lo anunciado es una propuesta que la persona confirma; lo confirmado no se cambia, salvo la IP y la versión de software. Máximo de 256 aparatos por envío y 1.000 por escucha. | Avisar si un aparato conocido cambia de comportamiento. |
 
 ## 3. Decisiones de diseño
 

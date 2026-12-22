@@ -212,7 +212,7 @@ class DeviceService:
         if min_risk_score is not None:
             query = query.filter(Device.risk_score >= min_risk_score)
         
-        return query.limit(limit).offset(offset).all()
+        return query.order_by(Device.id).limit(limit).offset(offset).all()
     
     def update_device_status(
         self,

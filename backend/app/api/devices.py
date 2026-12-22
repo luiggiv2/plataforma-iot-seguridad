@@ -10,17 +10,20 @@ Endpoints para:
 - Ver historial de tráfico
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Path, Body, status
 from sqlalchemy.orm import Session
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, IPvAnyAddress
 
 from app.database import get_db
+from app.services import reconocimiento
 from app.services.historial import anotar
+from app.services.correlation_service import CorrelationService
 from app.services.device_service import DeviceService, compute_risk_score
 from app.services.alert_service import AlertService
 from app.models.device import Device
+from app.tasks.buscar_fallas import buscar_fallas
 from app.utils.error_handling import internal_error
 
 
@@ -36,6 +39,32 @@ class DeviceCreate(BaseModel):
     firmware_version: Optional[str] = None
     status: str = "active"
 
+
+class Pistas(BaseModel):
+    """Lo que un aparato anuncia en la red (lo envía el programa que escucha)."""
+    mac: str = Field(max_length=17)
+    ip: Optional[IPvAnyAddress] = None
+    hostname: Optional[str] = Field(None, max_length=255)
+    dhcp_vendor: Optional[str] = Field(None, max_length=255)
+    ssdp_server: Optional[str] = Field(None, max_length=255)
+    ssdp_type: Optional[str] = Field(None, max_length=255)
+    services: List[str] = Field(default_factory=list, max_length=100)
+    txt: Dict[str, str] = Field(default_factory=dict, max_length=100)
+
+
+class Detectados(BaseModel):
+    devices: List[Pistas] = Field(max_length=256)
+    simulado: bool = False
+
+
+class Respuesta(BaseModel):
+    """Respuesta a «¿Lo reconoces?», con las correcciones que haga falta."""
+    reconocido: bool
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    device_type: Optional[str] = Field(None, max_length=100)
+    manufacturer: Optional[str] = Field(None, max_length=255)
+    model: Optional[str] = Field(None, max_length=255)
+
 from app.config import settings
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -44,6 +73,7 @@ router = APIRouter(prefix="/api/devices", tags=["devices"])
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def create_device(
     device_data: DeviceCreate,
+    tareas: BackgroundTasks,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """
@@ -82,6 +112,8 @@ def create_device(
             # Generar una MAC address aleatoria para pruebas
             import random
             mac_address = ":".join([f"{random.randint(0, 255):02x}" for _ in range(6)])
+        else:
+            mac_address = reconocimiento.normalizar_mac(mac_address) or mac_address
         
         # Crear nuevo dispositivo usando solo los campos que existen en el modelo
         device = Device(
@@ -97,7 +129,9 @@ def create_device(
             first_seen=datetime.utcnow(),
             last_seen=datetime.utcnow(),
             created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow()
+            updated_at=datetime.utcnow(),
+            # Se completa con la de verdad cuando el aparato se anuncie en la red.
+            device_metadata=None if device_data.mac_address else {"mac_inventada": True},
         )
         
         db.add(device)
@@ -105,6 +139,11 @@ def create_device(
         anotar(db, "dispositivo_creado", f"Se añadió el dispositivo «{device.hostname}»", device_id=device.id)
         db.commit()
         db.refresh(device)
+        if reconocimiento.necesita_busqueda(device, cambio=True):
+            reconocimiento.guardar_ficha(device, estado=reconocimiento.CONFIRMADO, busqueda={
+                "estado": "buscando", "cuando": datetime.utcnow().isoformat()})
+            db.commit()
+            tareas.add_task(buscar_fallas, device.id)
         
         return {
             "message": "Dispositivo creado exitosamente",
@@ -174,6 +213,103 @@ def list_devices(
         raise
     except Exception as e:
         raise internal_error("Error listando dispositivos", e)
+
+
+@router.post("/discovered")
+def report_discovered(
+    datos: Detectados,
+    tareas: BackgroundTasks,
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """
+    Recibe los aparatos que se anuncian en la red: añade los nuevos y pone al día los demás.
+    """
+    try:
+        vistos = []
+        for pistas in datos.devices:
+            r = reconocimiento.registrar(db, pistas.model_dump(mode="json"), simulado=datos.simulado)
+            if r is None:
+                continue
+            device = r["device"]
+            if r["nuevo"]:
+                anotar(db, "dispositivo_detectado", f"Apareció un aparato en la red: «{device.hostname}»",
+                       device_id=device.id, simulado=datos.simulado)
+            if r["buscar"]:
+                reconocimiento.guardar_ficha(device, busqueda={"estado": "buscando",
+                                                               "cuando": datetime.utcnow().isoformat()})
+                tareas.add_task(buscar_fallas, device.id)
+            vistos.append({"id": device.id, "name": device.hostname, "nuevo": r["nuevo"], "buscando": r["buscar"]})
+        db.commit()
+        return {"devices": vistos, "ignorados": len(datos.devices) - len(vistos)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error registrando aparatos detectados", e)
+
+
+@router.delete("/simulated")
+def delete_simulated(db: Session = Depends(get_db)) -> Dict[str, Any]:
+    """
+    Borra los aparatos de la simulación, y solo esos.
+    """
+    try:
+        simulados = [d for d in db.query(Device) if reconocimiento.ficha(d).get("simulado")]
+        for d in simulados:
+            db.delete(d)
+        if simulados:
+            anotar(db, "simulacion_borrada", f"Se borraron los aparatos de la simulación ({len(simulados)})")
+        db.commit()
+        return {"borrados": len(simulados)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error borrando la simulación", e)
+
+
+@router.post("/{device_id}/recognize")
+def recognize_device(
+    respuesta: Respuesta,
+    tareas: BackgroundTasks,
+    device_id: int = Path(..., description="ID del dispositivo"),
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """
+    Guarda la respuesta a «¿Lo reconoces?» y las correcciones. También sirve para editar.
+    """
+    try:
+        device = db.get(Device, device_id)
+        if not device:
+            raise HTTPException(status_code=404, detail=f"Dispositivo {device_id} no encontrado")
+        antes = (device.manufacturer, device.model)
+        if respuesta.reconocido:
+            device.hostname = (respuesta.name or "").strip() or device.hostname
+            for campo in ("device_type", "manufacturer", "model"):
+                valor = getattr(respuesta, campo)
+                if valor is not None:
+                    setattr(device, campo, valor.strip() or None)
+        cambio = (device.manufacturer, device.model) != antes
+        if cambio:
+            device.firmware_version = None   # era la del modelo anterior
+        reconocimiento.responder(db, device, respuesta.reconocido)
+        if cambio:
+            CorrelationService(db).correlate_device(device.id, agrupar_posibles=True)
+        if reconocimiento.necesita_busqueda(device, cambio):
+            reconocimiento.guardar_ficha(device, busqueda={"estado": "buscando",
+                                                           "cuando": datetime.utcnow().isoformat()})
+            tareas.add_task(buscar_fallas, device.id)
+        anotar(db, "dispositivo_reconocido" if respuesta.reconocido else "dispositivo_desconocido",
+               f"Se {'confirmó' if respuesta.reconocido else 'marcó como desconocido'} el aparato «{device.hostname}»",
+               device_id=device.id)
+        db.commit()
+        db.refresh(device)
+        return {"device": format_device_summary(device)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise internal_error("Error guardando la respuesta", e)
 
 
 @router.get("/{device_id}")
@@ -742,7 +878,8 @@ def format_device_summary(device: Device) -> Dict[str, Any]:
             risk,
             active_alerts,
             open_vulns
-        )
+        ),
+        "recognition": reconocimiento.ficha(device) or None,
     }
 
 

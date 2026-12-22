@@ -28,6 +28,8 @@ RUTAS_SENSOR = {
     ("POST", "/api/traffic/analyze-batch"),
     ("GET", "/api/traffic/model-info"),
     ("GET", "/api/devices/"),
+    ("POST", "/api/devices/discovered"),
+    ("DELETE", "/api/devices/simulated"),
 }
 
 
@@ -73,7 +75,7 @@ def exigir_acceso(request: Request, response: Response, db: Session = Depends(ge
         if auth.validar_clave_sensor(db, clave) is None:
             raise HTTPException(401, "Clave no válida")
         if (request.method, request.url.path) not in RUTAS_SENSOR:
-            raise HTTPException(403, "Esta clave solo sirve para enviar tráfico")
+            raise HTTPException(403, "Esta clave solo sirve para enviar tráfico y aparatos detectados")
         quien_es(db, "captura", _origen(request))
         return
     sesion = _sesion(request, db)
